@@ -1036,7 +1036,6 @@
                 return validMoves[Math.floor(Math.random() * validMoves.length)];
             }
 
-            // Časový rozpočet: tahy se vyhodnocují v náhodném pořadí a při překročení rozpočtu se vrátí nejlepší dosavadní
             const budget = difficulty === 'hard' ? 6000 : difficulty === 'medium' ? 2500 : 1200;
             const t0 = performance.now();
             for (let i = validMoves.length - 1; i > 0; i--) {
@@ -1044,35 +1043,88 @@
                 [validMoves[i], validMoves[j]] = [validMoves[j], validMoves[i]];
             }
 
-            let bestMove = validMoves[0], maxAvg = -Infinity, evaluated = 0;
-            for (let move of validMoves) {
-                if (evaluated >= 8 && performance.now() - t0 > budget) break;
-                let totalScore = 0;
-                for (let i = 0; i < SIMS; i++) {
-                    let simState = aiCloneBoard(move.state), simPlayer = oppColor;
-                    for (let d = 0; d < DEPTH; d++) {
-                        let empty = [];
-                        for (let rr = 0; rr < N; rr++)
-                            for (let cc = 0; cc < N; cc++)
-                                if (simState[rr][cc] === 0) empty.push({r:rr, c:cc});
-                        if (empty.length === 0) break;
-                        const rnd = empty[Math.floor(Math.random() * empty.length)];
-                        const nxt = aiFastSimulateMove(simState, rnd.r, rnd.c, simPlayer);
-                        if (nxt) simState = nxt;
-                        simPlayer = simPlayer === 1 ? 2 : 1;
+            // ── taktický prior (jen medium/hard): zajetí, záchrana z atari, atari na soupeře, self-atari ──
+            const HW = (true && difficulty !== 'easy') ? (difficulty === 'hard' ? 1 : 0.6) : 0;
+            const dirs4 = [[-1,0],[1,0],[0,-1],[0,1]];
+            const prior = (move) => {
+                if (!HW) return 0;
+                let bonus = 0;
+                const after = move.state;
+                let before = 0, aft = 0;
+                for (let rr = 0; rr < N; rr++) for (let cc = 0; cc < N; cc++) { if (bState[rr][cc] === oppColor) before++; if (after[rr][cc] === oppColor) aft++; }
+                const captured = before - aft;
+                bonus += 1.2 * captured;
+                const me = aiGetGroupInfo(after, move.r, move.c);
+                if (me && me.liberties === 1 && captured === 0) bonus -= 1.6 * me.group.length;     // self-atari
+                const seen = new Set();
+                for (const [dr, dc] of dirs4) {
+                    const nr = move.r + dr, nc = move.c + dc;
+                    if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
+                    if (after[nr][nc] === oppColor && !seen.has(nr + ',' + nc)) {
+                        const g = aiGetGroupInfo(after, nr, nc); g.group.forEach(([a, b2]) => seen.add(a + ',' + b2));
+                        if (g.liberties === 1) bonus += 0.5 * g.group.length;                         // atari na soupeře
                     }
-                    let score = 0;
-                    for (let rr = 0; rr < N; rr++)
-                        for (let cc = 0; cc < N; cc++) {
-                            if (simState[rr][cc] === aiColor) score++;
-                            if (simState[rr][cc] === oppColor) score--;
+                    if (bState[nr][nc] === aiColor && !seen.has('m' + nr + ',' + nc)) {
+                        const g0 = aiGetGroupInfo(bState, nr, nc); g0.group.forEach(([a, b2]) => seen.add('m' + a + ',' + b2));
+                        if (g0.liberties === 1) {
+                            const g1 = aiGetGroupInfo(after, nr, nc);
+                            if (g1 && g1.liberties >= 2) bonus += 1.0 * g0.group.length;               // záchrana ze svého atari
                         }
-                    totalScore += score;
+                    }
                 }
-                evaluated++;
-                const avg = totalScore / SIMS + (Math.random() * 0.1);
-                if (avg > maxAvg) { maxAvg = avg; bestMove = move; }
+                return bonus * HW;
+            };
+
+            const rollout = (move) => {
+                let simState = aiCloneBoard(move.state), simPlayer = oppColor;
+                for (let d = 0; d < DEPTH; d++) {
+                    let empty = [];
+                    for (let rr = 0; rr < N; rr++)
+                        for (let cc = 0; cc < N; cc++)
+                            if (simState[rr][cc] === 0) empty.push({r:rr, c:cc});
+                    if (empty.length === 0) break;
+                    let rnd = empty[Math.floor(Math.random() * empty.length)];
+                    if (true && aiIsTrueEye(simState, rnd.r, rnd.c, simPlayer)) {            // nehraj do vlastního pravého oka
+                        rnd = empty[Math.floor(Math.random() * empty.length)];
+                        if (aiIsTrueEye(simState, rnd.r, rnd.c, simPlayer)) { simPlayer = simPlayer === 1 ? 2 : 1; continue; }
+                    }
+                    const nxt = aiFastSimulateMove(simState, rnd.r, rnd.c, simPlayer);
+                    if (nxt) simState = nxt;
+                    simPlayer = simPlayer === 1 ? 2 : 1;
+                }
+                let score = 0;
+                for (let rr = 0; rr < N; rr++)
+                    for (let cc = 0; cc < N; cc++) {
+                        if (simState[rr][cc] === aiColor) score++;
+                        if (simState[rr][cc] === oppColor) score--;
+                    }
+                return score;
+            };
+
+            const stat = validMoves.map(m => ({ m, sum: 0, n: 0, pr: prior(m) }));
+            const run = (list, sims) => {
+                let done = 0;
+                for (const st of list) {
+                    if (done >= 8 && performance.now() - t0 > budget) break;
+                    for (let i = 0; i < sims; i++) st.sum += rollout(st.m);
+                    st.n += sims; done++;
+                }
+            };
+            const val = st => st.n ? st.sum / st.n + st.pr + (Math.random() * 0.1) : -Infinity;
+            if (true && validMoves.length > 12 && difficulty !== 'easy') {
+                // 2 kola: všechny tahy za ~40 % rozpočtu, pak nejlepší pětina dostane zbytek
+                const total = SIMS * stat.length;
+                const s1 = Math.max(2, Math.floor(SIMS * 0.4));
+                run(stat, s1);
+                stat.sort((x, y) => val(y) - val(x));
+                const top = stat.slice(0, Math.max(4, Math.ceil(stat.length / 5)));
+                const s2 = Math.max(1, Math.floor((total - s1 * stat.length) / top.length));
+                run(top, s2);
+            } else {
+                run(stat, SIMS);
             }
+            let bestMove = stat[0].m, maxAvg = -Infinity;
+            for (const st of stat) { const v = val(st); if (v > maxAvg) { maxAvg = v; bestMove = st.m; } }
             return bestMove;
         }
 
