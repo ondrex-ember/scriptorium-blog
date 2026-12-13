@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Go - Člověk vs CPU (Multithread AI)</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap');
-
       /* ── DARK THEME (výchozí) ── */
       :root {
         --gold:        #c8a84b;
@@ -33,6 +32,8 @@
         --btn-border:  rgba(200,168,75,0.25);
         --btn-color:   var(--ink-dim);
         --scrollbar:   #3a2a10;
+        --st-alert:    #e94560;
+        --st-end:      #f1c40f;
       }
 
       /* ── LIGHT THEME (pergamen) ── */
@@ -59,6 +60,8 @@
         --btn-border:  rgba(138,96,16,0.22);
         --btn-color:   var(--ink-dim);
         --scrollbar:   #c8a87a;
+        --st-alert:    #b01e3a;
+        --st-end:      #8a6010;
       }
 
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -195,6 +198,7 @@
         border-radius: 2px;
         border: 2px solid var(--board-border);
         will-change: transform;
+        box-sizing: content-box;
         display: block; flex-shrink: 0;
       }
 
@@ -469,22 +473,22 @@
     </header>
 
     <div id="topPanel">
-        <div class="player-box is-human is-active-turn" id="boxBlack">
+        <div class="player-box" id="boxBlack">
             <div class="player-label">👤 TY</div>
             <div class="player-name">⚫ Černý</div>
             <div class="timer" id="timerBlack">05:00</div>
-            <div class="prisoners">Zajatci: <span id="prisBlack">13</span></div>
+            <div class="prisoners">Zajatci: <span id="prisBlack">0</span></div>
         </div>
         <div id="statusContainer">
-            <div id="status" style="color: rgb(241, 196, 15);">Konec! Bílý vyhrál o 2.5 bodů. <br><small style="font-size:0.8rem">(Japonská prav. Č:20 B:22.5)</small></div>
-            <div id="cpuThinking" style="visibility: hidden;">🤖 AI analyzuje multivesmír...</div>
+            <div id="status">Načítání…</div>
+            <div id="cpuThinking">🤖 AI analyzuje multivesmír...</div>
             <div id="levelBadge">Level 3 – Žák</div>
         </div>
         <div class="player-box" id="boxWhite">
             <div class="player-label">👤 TY</div>
             <div class="player-name">⚪ Bílý</div>
             <div class="timer" id="timerWhite">05:00</div>
-            <div class="prisoners">Zajatci: <span id="prisWhite">15</span></div>
+            <div class="prisoners">Zajatci: <span id="prisWhite">0</span></div>
         </div>
     </div>
 
@@ -519,6 +523,7 @@
     <div id="settingsModal" style="display: none;">
         <div class="modal-content">
             <h2>Herní Menu</h2>
+            <div style="font-size:.75rem;color:var(--ink-faint);font-style:italic;text-align:center;margin:8px 0 2px;line-height:1.4;">Soupeř, pravidla a level se po prvním tahu zamknou – změna platí od nové hry. Hodnocené jsou jen partie proti AI mimo volný režim.</div>
             
             <div class="setting-row">
                 <label>Velikost desky:</label>
@@ -533,14 +538,6 @@
                 <select id="selCpu">
                     <option value="cpu" selected="">Umělá Inteligence (Bot)</option>
                     <option value="human">Druhý hráč (Hotseat)</option>
-                </select>
-            </div>
-            <div class="setting-row" id="rowDifficulty" style="display:none;">
-                <label>Obtížnost AI:</label>
-                <select id="selDifficulty">
-                    <option value="easy">Lehká (Dělá chyby)</option>
-                    <option value="medium" selected="">Střední (Rychlá hra)</option>
-                    <option value="hard">Těžká (Pomalá, Hluboká)</option>
                 </select>
             </div>
             <div class="setting-row">
@@ -577,16 +574,16 @@
                         <span>Volný režim</span>
                     </label>
                 </div>
-                <div class="level-grid" id="levelGrid"><button class="lvl-btn unlocked" title="Čistý easy AI"><div style="font-size:1.1rem">🪨</div><div>L1</div><div style="font-size:.62rem;opacity:.8">Kámen</div></button><button class="lvl-btn unlocked" title="Každý 8. tah medium"><div style="font-size:1.1rem">🪨</div><div>L2</div><div style="font-size:.62rem;opacity:.8">Oblázek</div></button><button class="lvl-btn active" title="Každý 5. tah medium"><div style="font-size:1.1rem">📚</div><div>L3</div><div style="font-size:.62rem;opacity:.8">Žák</div></button><button class="lvl-btn locked" title="Každý 3. med + každý 10. hard"><div style="font-size:1.1rem">🎓</div><div>L4</div><div style="font-size:.62rem;opacity:.8">Student</div></button><button class="lvl-btn locked" title="Každý 2. med + každý 6. hard"><div style="font-size:1.1rem">♟️</div><div>L5</div><div style="font-size:.62rem;opacity:.8">Hráč</div></button><button class="lvl-btn locked" title="Vždy medium + každý 4. hard"><div style="font-size:1.1rem">🏯</div><div>L6</div><div style="font-size:.62rem;opacity:.8">Mistr</div></button><button class="lvl-btn locked" title="Čistý hard AI"><div style="font-size:1.1rem">🥋</div><div>L7</div><div style="font-size:.62rem;opacity:.8">Sensei</div></button></div>
+                <div class="level-grid" id="levelGrid"></div>
             </div>
             <div id="rowDifficultyFree" style="display:none;margin:4px 0 8px;padding:8px 10px;background:var(--gold-dim);border-radius:3px;border:1px solid var(--panel-border);">
                 <label style="font-size:.78rem;color:var(--ink-dim);display:block;margin-bottom:5px;font-style:italic;">Obtížnost volného režimu:</label>
-                <div class="level-grid" id="freeLevelGrid"><button class="lvl-btn active" title="Čistý easy AI"><div style="font-size:1.1rem">🪨</div><div>L1</div><div style="font-size:.62rem;opacity:.8">Kámen</div></button><button class="lvl-btn unlocked" title="Každý 8. tah medium"><div style="font-size:1.1rem">🪨</div><div>L2</div><div style="font-size:.62rem;opacity:.8">Oblázek</div></button><button class="lvl-btn unlocked" title="Každý 5. tah medium"><div style="font-size:1.1rem">📚</div><div>L3</div><div style="font-size:.62rem;opacity:.8">Žák</div></button><button class="lvl-btn unlocked" title="Každý 3. med + každý 10. hard"><div style="font-size:1.1rem">🎓</div><div>L4</div><div style="font-size:.62rem;opacity:.8">Student</div></button><button class="lvl-btn unlocked" title="Každý 2. med + každý 6. hard"><div style="font-size:1.1rem">♟️</div><div>L5</div><div style="font-size:.62rem;opacity:.8">Hráč</div></button><button class="lvl-btn unlocked" title="Vždy medium + každý 4. hard"><div style="font-size:1.1rem">🏯</div><div>L6</div><div style="font-size:.62rem;opacity:.8">Mistr</div></button><button class="lvl-btn unlocked" title="Čistý hard AI"><div style="font-size:1.1rem">🥋</div><div>L7</div><div style="font-size:.62rem;opacity:.8">Sensei</div></button></div>
+                <div class="level-grid" id="freeLevelGrid"></div>
             </div>
 
             <div id="achPanel">
                 <h3>🏆 Achievements</h3>
-                <div class="ach-list" id="achList"><div class="ach-item done"><span class="ai">🎉</span><span class="an">První vítězství</span><div class="ad">Vyhraj svou první partii</div></div><div class="ach-item done"><span class="ai">🪨</span><span class="an">Přes Oblázek</span><div class="ad">Poraz Level 2</div></div><div class="ach-item"><span class="ai">📚</span><span class="an">Žák úspěšný</span><div class="ad">Poraz Level 3</div></div><div class="ach-item"><span class="ai">🎓</span><span class="an">Graduace</span><div class="ad">Poraz Level 4</div></div><div class="ach-item"><span class="ai">♟️</span><span class="an">Skutečný hráč</span><div class="ad">Poraz Level 5</div></div><div class="ach-item"><span class="ai">🏯</span><span class="an">Mistr poražen</span><div class="ad">Poraz Level 6</div></div><div class="ach-item"><span class="ai">🥋</span><span class="an">Sensei překonán</span><div class="ad">Poraz Level 7</div></div><div class="ach-item"><span class="ai">💥</span><span class="an">Drtivé vítězství</span><div class="ad">Vyhraj o 20+ bodů</div></div><div class="ach-item done"><span class="ai">⚔️</span><span class="an">Lovec kamenů</span><div class="ad">Zachyť 10+ kamenů v jedné partii</div></div><div class="ach-item"><span class="ai">🗺️</span><span class="an">Velký svět</span><div class="ad">Dokonči partii na 19×19</div></div><div class="ach-item"><span class="ai">🕊️</span><span class="an">Pacifista</span><div class="ad">Vyhraj bez jediného zachycení</div></div><div class="ach-item"><span class="ai">💯</span><span class="an">Stotak</span><div class="ad">Odehraj 100+ tahů v jedné partii</div></div><div class="ach-item"><span class="ai">⚡</span><span class="an">Rychlý jako blesk</span><div class="ad">Vyhraj za méně než 30 tahů</div></div><div class="ach-item"><span class="ai">🔟</span><span class="an">Veterán</span><div class="ad">Odehraj 10 partií</div></div><div class="ach-item done"><span class="ai">🔄</span><span class="an">Comeback</span><div class="ad">Vyhraj když jsi vedl o méně než 3 body po 50 tazích</div></div></div>
+                <div class="ach-list" id="achList"></div>
             </div>
 
             <div class="setting-row" style="margin-top:8px;">
@@ -634,6 +631,7 @@
 
     <script>
         // ── DEBUG LOGGER — musí být první, volá se odjinud ─────────────────
+        const DEBUG_ALLOWED = /[?&]debug\b/.test(location.search);   // debug overlay jen s ?debug v URL
         let debugEnabled = false;
         let debugBuffer = [];
         function dbg(msg, color) {
@@ -646,7 +644,7 @@
             if (el) { el.innerHTML = debugBuffer.join('<br>'); el.parentElement.scrollTop = 9999; }
         }
         document.addEventListener('keydown', e => {
-            if (e.key === 'd' || e.key === 'D') {
+            if (DEBUG_ALLOWED && (e.key === 'd' || e.key === 'D')) {
                 debugEnabled = !debugEnabled;
                 const ov = document.getElementById('debugOverlay');
                 if (ov) ov.style.display = debugEnabled ? 'block' : 'none';
@@ -654,8 +652,21 @@
             }
         });
 
+        // ── Bezpečné localStorage (privátní režim / WebView / poškozená data nesmí shodit hru) ──
+        function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+        function lsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+        function loadJSON(key, fallback) {
+            try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
+            catch (e) { return fallback; }
+        }
+
         const canvas = document.getElementById('goBoard');
         const ctx = canvas.getContext('2d');
+        const BOARD_PX = 540;                                   // logická velikost desky (CSS px)
+        const DPR = Math.min(window.devicePixelRatio || 1, 3);  // ostré vykreslení na HiDPI / mobilech
+        canvas.style.width = BOARD_PX + 'px'; canvas.style.height = BOARD_PX + 'px';
+        canvas.width = Math.round(BOARD_PX * DPR); canvas.height = Math.round(BOARD_PX * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         const statusDiv = document.getElementById('status');
         const cpuThinking = document.getElementById('cpuThinking');
         
@@ -663,12 +674,12 @@
 
         // Dynamické konstanty desky – přepočítají se při nové hře
         let BOARD_SIZE = 9;
-        let GRID_SIZE = canvas.width / BOARD_SIZE;
+        let GRID_SIZE = BOARD_PX / BOARD_SIZE;
         let MARGIN = GRID_SIZE / 2;
 
         function recalcBoardDimensions(size) {
             BOARD_SIZE = size;
-            GRID_SIZE = canvas.width / BOARD_SIZE;
+            GRID_SIZE = BOARD_PX / BOARD_SIZE;
             MARGIN = GRID_SIZE / 2;
         }
 
@@ -705,24 +716,40 @@
             { id:7, name:'Sensei',   desc:'Čistý hard AI',             easyFreq:0, medFreq:0, hardFreq:1 },
         ];
 
-        let savedProgress = JSON.parse(localStorage.getItem('go_progress') || '{"unlockedLevels":[1],"currentLevel":1}');
-        let currentLevel = savedProgress.currentLevel || 1;
-        let unlockedLevels = new Set(savedProgress.unlockedLevels || [1]);
+        let savedProgress = loadJSON('go_progress', null);
+        if (!savedProgress || typeof savedProgress !== 'object') savedProgress = { unlockedLevels: [1], currentLevel: 1 };
+        let unlockedLevels = new Set((Array.isArray(savedProgress.unlockedLevels) ? savedProgress.unlockedLevels : [1])
+            .filter(n => Number.isInteger(n) && n >= 1 && n <= 7));
+        unlockedLevels.add(1);
+        let currentLevel = unlockedLevels.has(savedProgress.currentLevel) ? savedProgress.currentLevel : 1;
         let aiTurnCount = 0; // counts AI turns for frequency logic
 
+        // ── KONFIGURACE PARTIE: zamkne se prvním tahem, aby změna menu nemohla změnit pravidla/level rozehrané partie ──
+        let gameCfg = null;        // {vsCpu, free, levelIdx, rules, ranked}
+        let colorPicked = false;   // hodiny i AI čekají na výběr barvy
+        let playerCaptures = 0;    // kameny zajaté hráčem v průběhu hry (ne označením mrtvých)
+        let aiTimer = null;
+        let gameId = 0;            // zneplatní rozpracovaný tah AI po nové hře / importu
+        function liveCfg() {
+            const vsCpu = selCpu.value === 'cpu';
+            return { vsCpu, free: freeMode, levelIdx: freeMode ? freeLevelIndex : currentLevel - 1,
+                     rules: selRules.value, ranked: vsCpu && !freeMode };
+        }
+        function cfg() { return gameCfg || liveCfg(); }
+        function lockCfg() { if (!gameCfg) gameCfg = liveCfg(); }
+
         function saveProgress() {
-            localStorage.setItem('go_progress', JSON.stringify({
+            lsSet('go_progress', JSON.stringify({
                 unlockedLevels: [...unlockedLevels],
                 currentLevel
             }));
         }
 
-        function getLevelDifficulty() {
-            const lv = freeMode ? LEVELS[freeLevelIndex] : LEVELS[currentLevel - 1];
+        function getLevelDifficulty(levelIdx) {
+            const lv = LEVELS[levelIdx];
             aiTurnCount++;
             if (lv.hardFreq > 0 && aiTurnCount % lv.hardFreq === 0) return 'hard';
             if (lv.medFreq > 0 && aiTurnCount % lv.medFreq === 0) return 'medium';
-            if (lv.easyFreq === 1) return 'easy';
             return 'easy';
         }
 
@@ -771,13 +798,11 @@
         }
 
         function updateLevelBadge() {
-            if (freeMode) {
-                const lv = LEVELS[freeLevelIndex];
-                document.getElementById('levelBadge').textContent = `Volný L${lv.id} – ${lv.name}`;
-                return;
-            }
-            const lv = LEVELS[currentLevel - 1];
-            document.getElementById('levelBadge').textContent = `Level ${lv.id} – ${lv.name}`;
+            const c = cfg();
+            const el = document.getElementById('levelBadge');
+            if (!c.vsCpu) { el.textContent = 'Hotseat · nehodnoceno'; return; }
+            const lv = LEVELS[c.levelIdx];
+            el.textContent = `${c.free ? 'Volný L' : 'Level '}${lv.id} – ${lv.name}${c.ranked ? '' : ' · nehodnoceno'}`;
         }
 
         function unlockLevel(id) {
@@ -807,12 +832,12 @@
             { id:'comeback',     icon:'🔄', name:'Comeback',              desc:'Vyhraj když jsi vedl o méně než 3 body po 50 tazích' },
         ];
 
-        let unlockedAch = new Set(JSON.parse(localStorage.getItem('go_achievements') || '[]'));
-        let gamesPlayed = parseInt(localStorage.getItem('go_games_played') || '0');
+        let unlockedAch = new Set((a => Array.isArray(a) ? a : [])(loadJSON('go_achievements', [])));
+        let gamesPlayed = parseInt(lsGet('go_games_played') || '0') || 0;
         let turnCount = 0; // total turns this game (both players)
         let midgameScore = null; // snapshot at turn 50
 
-        function saveAch() { localStorage.setItem('go_achievements', JSON.stringify([...unlockedAch])); }
+        function saveAch() { lsSet('go_achievements', JSON.stringify([...unlockedAch])); }
 
         let achPopQueue = [];
         let achPopShowing = false;
@@ -888,8 +913,6 @@
         
         const modal = document.getElementById('settingsModal');
         const selCpu = document.getElementById('selCpu');
-        const selDifficulty = document.getElementById('selDifficulty');
-        const rowDifficulty = document.getElementById('rowDifficulty');
         const selRules = document.getElementById('selRules');
         const chkTimer = document.getElementById('chkTimer');
         const rngVolume = document.getElementById('rngVolume');
@@ -942,19 +965,63 @@
             return newState;
         }
 
-        function computeAIMove(bState, bHistory, difficulty, useSuperko) {
+        // Pravé oko: všichni sousedé vlastní + diagonály nehrozí falešným okem (AI do vlastních očí nehraje)
+        function aiIsTrueEye(state, r, c, color) {
+            const N = BOARD_SIZE;
+            for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < N && nc >= 0 && nc < N && state[nr][nc] !== color) return false;
+            }
+            let opp = 0, off = 0;
+            for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+                const nr = r + dr, nc = c + dc;
+                if (nr < 0 || nr >= N || nc < 0 || nc >= N) off++;
+                else if (state[nr][nc] !== 0 && state[nr][nc] !== color) opp++;
+            }
+            return off > 0 ? opp === 0 : opp < 2;
+        }
+
+        function computeAIMove(bState, bHistory, difficulty, useSuperko, aiColor, oppPassed) {
+            const N = BOARD_SIZE;
+            const oppColor = aiColor === 1 ? 2 : 1;
+
+            // Soupeř pasoval: pasuj, pokud podle aktuálního odhadu (kameny + území + komi) vedu
+            if (oppPassed) {
+                const a = countArea(bState);
+                const black = a.blackStones + a.blackTerritory;
+                const white = a.whiteStones + a.whiteTerritory + KOMI;
+                if ((aiColor === 1 ? black : white) > (aiColor === 1 ? white : black)) return null;
+            }
+
+            let stoneCount = 0;
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (bState[r][c] !== 0) stoneCount++;
+
+            // Kandidáti: na 9×9 celá deska (beze změny), na 13×13 / 19×19 jen okolí kamenů (jinak zamrzne UI);
+            // do prázdné desky hraj na hoshi.
+            const near = (r, c) => {
+                for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+                    const nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < N && nc >= 0 && nc < N && bState[nr][nc] !== 0) return true;
+                }
+                return false;
+            };
+            const prune = N > 9 && stoneCount > 0;
+            const openingPts = (N > 9 && stoneCount === 0) ? new Set(starPoints(N).map(([r, c]) => r + ',' + c)) : null;
+
             let validMoves = [];
-            for (let r = 0; r < BOARD_SIZE; r++) {
-                for (let c = 0; c < BOARD_SIZE; c++) {
-                    if (bState[r][c] === 0) {
-                        let testState = aiFastSimulateMove(bState, r, c, 2);
-                        if (testState !== null) {
-                            const stateStr = JSON.stringify(testState);
-                            const koOk = useSuperko
-                                ? !bHistory.includes(stateStr)
-                                : (bHistory.length < 2 || stateStr !== bHistory[bHistory.length - 2]);
-                            if (koOk) validMoves.push({r, c, state: testState});
-                        }
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    if (bState[r][c] !== 0) continue;
+                    if (openingPts && !openingPts.has(r + ',' + c)) continue;
+                    if (prune && !near(r, c)) continue;
+                    if (aiIsTrueEye(bState, r, c, aiColor)) continue;
+                    const testState = aiFastSimulateMove(bState, r, c, aiColor);
+                    if (testState !== null) {
+                        const stateStr = JSON.stringify(testState);
+                        const koOk = useSuperko
+                            ? !bHistory.includes(stateStr)
+                            : (bHistory.length < 2 || stateStr !== bHistory[bHistory.length - 2]);
+                        if (koOk) validMoves.push({r, c, state: testState});
                     }
                 }
             }
@@ -969,15 +1036,24 @@
                 return validMoves[Math.floor(Math.random() * validMoves.length)];
             }
 
-            let bestMove = validMoves[0], maxAvg = -Infinity;
+            // Časový rozpočet: tahy se vyhodnocují v náhodném pořadí a při překročení rozpočtu se vrátí nejlepší dosavadní
+            const budget = difficulty === 'hard' ? 6000 : difficulty === 'medium' ? 2500 : 1200;
+            const t0 = performance.now();
+            for (let i = validMoves.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [validMoves[i], validMoves[j]] = [validMoves[j], validMoves[i]];
+            }
+
+            let bestMove = validMoves[0], maxAvg = -Infinity, evaluated = 0;
             for (let move of validMoves) {
+                if (evaluated >= 8 && performance.now() - t0 > budget) break;
                 let totalScore = 0;
                 for (let i = 0; i < SIMS; i++) {
-                    let simState = aiCloneBoard(move.state), simPlayer = 1;
+                    let simState = aiCloneBoard(move.state), simPlayer = oppColor;
                     for (let d = 0; d < DEPTH; d++) {
                         let empty = [];
-                        for (let rr = 0; rr < BOARD_SIZE; rr++)
-                            for (let cc = 0; cc < BOARD_SIZE; cc++)
+                        for (let rr = 0; rr < N; rr++)
+                            for (let cc = 0; cc < N; cc++)
                                 if (simState[rr][cc] === 0) empty.push({r:rr, c:cc});
                         if (empty.length === 0) break;
                         const rnd = empty[Math.floor(Math.random() * empty.length)];
@@ -986,13 +1062,14 @@
                         simPlayer = simPlayer === 1 ? 2 : 1;
                     }
                     let score = 0;
-                    for (let rr = 0; rr < BOARD_SIZE; rr++)
-                        for (let cc = 0; cc < BOARD_SIZE; cc++) {
-                            if (simState[rr][cc] === 2) score++;
-                            if (simState[rr][cc] === 1) score--;
+                    for (let rr = 0; rr < N; rr++)
+                        for (let cc = 0; cc < N; cc++) {
+                            if (simState[rr][cc] === aiColor) score++;
+                            if (simState[rr][cc] === oppColor) score--;
                         }
                     totalScore += score;
                 }
+                evaluated++;
                 const avg = totalScore / SIMS + (Math.random() * 0.1);
                 if (avg > maxAvg) { maxAvg = avg; bestMove = move; }
             }
@@ -1000,7 +1077,8 @@
         }
 
         // --- ZVUKY S HLASITOSTÍ ---
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let audioCtx = null;
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
         function playStoneSound() {
             const vol = parseFloat(rngVolume.value);
             if (vol <= 0 || !audioCtx) return;
@@ -1026,23 +1104,31 @@
             return `${m}:${s}`;
         }
 
+        let statusNote = '';   // krátká poznámka před „Na tahu“ (pas apod.)
+
         function updateUI() {
             elTimerBlack.innerText = formatTime(timeLeft[1]);
             elTimerWhite.innerText = formatTime(timeLeft[2]);
             elPrisBlack.innerText = blackPrisoners;
             elPrisWhite.innerText = whitePrisoners;
 
-            if (!gameOver && !isAiThinking) {
-                statusDiv.innerText = `Na tahu: ${currentPlayer === 1 ? 'Černý' : 'Bílý'}`;
-                statusDiv.style.color = currentPlayer === 1 ? '#fff' : '#aaa';
+            if (!gameOver && !isAiThinking && !markingPhase) {
+                statusDiv.innerText = (statusNote ? statusNote + ' · ' : '') + `Na tahu: ${currentPlayer === 1 ? 'Černý' : 'Bílý'}`;
+                statusDiv.style.color = '';   // barvu řídí CSS (čitelné v obou tématech)
             }
+            updatePlayerBoxes();
         }
 
         function updatePlayerBoxes() {
-            const bB=document.getElementById('boxBlack'),bW=document.getElementById('boxWhite');
-            bB.classList.toggle('is-human',playerColor===1); bW.classList.toggle('is-human',playerColor===2);
-            if(!gameOver&&!markingPhase){bB.classList.toggle('is-active-turn',currentPlayer===1);bW.classList.toggle('is-active-turn',currentPlayer===2);}else{bB.classList.remove('is-active-turn');bW.classList.remove('is-active-turn');}
+            const bB = document.getElementById('boxBlack'), bW = document.getElementById('boxWhite');
+            const hot = !cfg().vsCpu;   // hotseat: oba jsou lidé
+            bB.classList.toggle('is-human', hot || playerColor === 1);
+            bW.classList.toggle('is-human', hot || playerColor === 2);
+            const active = !gameOver && !markingPhase;
+            bB.classList.toggle('is-active-turn', active && currentPlayer === 1);
+            bW.classList.toggle('is-active-turn', active && currentPlayer === 2);
         }
+
         function showColorPicker(){
             const m = document.getElementById('colorPickModal');
             m.style.display = 'flex';
@@ -1056,39 +1142,55 @@
 
         function startTimer() {
             clearInterval(timerInterval);
-            if (!chkTimer.checked || gameOver) return;
+            if (!chkTimer.checked || gameOver || markingPhase) return;
+            if (cfg().vsCpu && !colorPicked) return;   // hodiny běží až po výběru barvy
             timerInterval = setInterval(() => {
+                if (modalOpen() || markingPhase || gameOver) return;   // za otevřeným menu se čas nepočítá
                 timeLeft[currentPlayer]--;
                 updateUI();
-                if (timeLeft[currentPlayer] <= 0) {
-                    clearInterval(timerInterval);
-                    gameOver = true;
-                    statusDiv.innerText = `Čas! Vyhrál ${currentPlayer === 1 ? 'Bílý' : 'Černý'}.`;
-                    statusDiv.style.color = '#e94560';
-                }
+                if (timeLeft[currentPlayer] <= 0) onTimeout(currentPlayer);
             }, 1000);
+        }
+
+        function onTimeout(loser) {
+            clearInterval(timerInterval);
+            gameOver = true;
+            statusDiv.innerText = `Čas! Vyhrál ${loser === 1 ? 'Bílý' : 'Černý'}.`;
+            statusDiv.style.color = 'var(--st-alert)';
+            // Hodnocená partie se počítá jako odehraná (bez postupu); bez prvního tahu ne
+            if (gameCfg && gameCfg.ranked) recordRankedGame();
+            updatePlayerBoxes();
+            drawBoard();
+        }
+
+        // Hoshi podle velikosti desky (9: 5 bodů, 13: 5 bodů, 19: 9 bodů)
+        function starPoints(n) {
+            const e = n <= 9 ? 2 : 3, m = n - 1 - e, mid = (n - 1) / 2;
+            const pts = [[e, e], [e, m], [m, e], [m, m], [mid, mid]];
+            if (n === 19) pts.push([e, mid], [m, mid], [mid, e], [mid, m]);
+            return pts;
         }
 
         // --- VYKRESLOVÁNÍ DESKY ---
         function drawBoard() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.clearRect(0, 0, BOARD_PX, BOARD_PX);
             ctx.strokeStyle = '#3a2512';
             ctx.lineWidth = 1.2;
             for (let i = 0; i < BOARD_SIZE; i++) {
                 ctx.beginPath();
                 ctx.moveTo(MARGIN, MARGIN + i * GRID_SIZE);
-                ctx.lineTo(canvas.width - MARGIN, MARGIN + i * GRID_SIZE);
+                ctx.lineTo(BOARD_PX - MARGIN, MARGIN + i * GRID_SIZE);
                 ctx.stroke();
 
                 ctx.beginPath();
                 ctx.moveTo(MARGIN + i * GRID_SIZE, MARGIN);
-                ctx.lineTo(MARGIN + i * GRID_SIZE, canvas.height - MARGIN);
+                ctx.lineTo(MARGIN + i * GRID_SIZE, BOARD_PX - MARGIN);
                 ctx.stroke();
             }
             
-            const starPoints = [[2, 2], [2, 6], [4, 4], [6, 2], [6, 6]];
+            const hoshi = starPoints(BOARD_SIZE);
             ctx.fillStyle = '#3a2512';
-            starPoints.forEach(([r, c]) => {
+            hoshi.forEach(([r, c]) => {
                 ctx.beginPath();
                 ctx.arc(MARGIN + c * GRID_SIZE, MARGIN + r * GRID_SIZE, 3, 0, 2 * Math.PI);
                 ctx.fill();
@@ -1118,19 +1220,19 @@
                 }
             }
 
-            if(selCpu.value==='cpu'){const _lv=LEVELS[currentLevel-1];ctx.save();ctx.globalAlpha=0.22;ctx.fillStyle='#f1c40f';ctx.font='bold 12px monospace';ctx.textAlign='right';ctx.fillText(`L${_lv.id} ${_lv.name}`,canvas.width-7,canvas.height-6);ctx.restore();} // Level watermark
+            { const c = cfg(); if (c.vsCpu) { const lv = LEVELS[c.levelIdx]; ctx.save(); ctx.globalAlpha = 0.4; ctx.fillStyle = '#3a2512'; ctx.font = 'bold 12px monospace'; ctx.textAlign = 'right'; ctx.fillText(`${c.free ? 'Volný ' : ''}L${lv.id} ${lv.name}`, BOARD_PX - 7, BOARD_PX - 6); ctx.restore(); } } // Level watermark
             if (markingPhase) {
                 ctx.fillStyle = 'rgba(233,69,96,0.10)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillRect(0, 0, BOARD_PX, BOARD_PX);
                 ctx.fillStyle = 'rgba(233,69,96,0.9)';
                 ctx.font = 'bold 13px monospace';
                 ctx.textAlign = 'center';
-                ctx.fillText('Klikni na mrtvé kameny · poté Potvrdit skóre', canvas.width / 2, 18);
+                ctx.fillText('Klikni na mrtvé kameny · poté Potvrdit skóre', BOARD_PX / 2, 18);
                 ctx.textAlign = 'left';
             }
 
             const _aiC = playerColor === 1 ? 2 : 1;
-            const isCpuTurn = (selCpu.value === 'cpu' && currentPlayer === _aiC);
+            const isCpuTurn = (cfg().vsCpu && currentPlayer === _aiC);
             if (!gameOver && !markingPhase && !isCpuTurn && !isAiThinking && hoverPos && boardState[hoverPos.r][hoverPos.c] === 0) {
                 drawSingleStone(hoverPos.r, hoverPos.c, currentPlayer, 0.4);
             }
@@ -1161,7 +1263,19 @@
             ctx.globalAlpha = 1.0;
         }
 
-        // Fix 4: mousemove throttlovaný přes requestAnimationFrame
+        // Převod události myši na souřadnice buňky (respektuje CSS škálování a rámeček canvasu)
+        function eventToCell(event) {
+            const rect = canvas.getBoundingClientRect();
+            if (!canvas.clientWidth || !canvas.clientHeight) return null;
+            const x = (event.clientX - rect.left - canvas.clientLeft) * (BOARD_PX / canvas.clientWidth);
+            const y = (event.clientY - rect.top - canvas.clientTop) * (BOARD_PX / canvas.clientHeight);
+            const col = Math.floor((x - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
+            const row = Math.floor((y - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
+            if (col >= 0 && col < BOARD_SIZE && row >= 0 && row < BOARD_SIZE) return { r: row, c: col };
+            return null;
+        }
+
+        // mousemove throttlovaný přes requestAnimationFrame
         let pendingMouseX = 0, pendingMouseY = 0;
         canvas.addEventListener('mousemove', (event) => {
             pendingMouseX = event.clientX;
@@ -1170,16 +1284,12 @@
             rafPending = true;
             requestAnimationFrame(() => {
                 rafPending = false;
-                const rect = canvas.getBoundingClientRect();
-                const col = Math.floor((pendingMouseX - rect.left - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-                const row = Math.floor((pendingMouseY - rect.top - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-                if (col >= 0 && col < BOARD_SIZE && row >= 0 && row < BOARD_SIZE) {
-                    if (!hoverPos || hoverPos.r !== row || hoverPos.c !== col) {
-                        hoverPos = {r: row, c: col}; drawBoard();
+                const cell = eventToCell({ clientX: pendingMouseX, clientY: pendingMouseY });
+                if (cell) {
+                    if (!hoverPos || hoverPos.r !== cell.r || hoverPos.c !== cell.c) {
+                        hoverPos = cell; drawBoard();
                     }
-                } else {
-                    if (hoverPos) { hoverPos = null; drawBoard(); }
-                }
+                } else if (hoverPos) { hoverPos = null; drawBoard(); }
             });
         });
         canvas.addEventListener('mouseout', () => { hoverPos = null; rafPending = false; drawBoard(); });
@@ -1233,8 +1343,85 @@
             return [...visited];
         }
 
+        let aliveStones = new Set();   // Bensonem prokázaně živé kameny (blokují označení v hodnocených partiích)
+        let flashTimer = null;
+
+        function flashStatus(msg) {
+            statusDiv.innerText = msg;
+            clearTimeout(flashTimer);
+            flashTimer = setTimeout(() => { if (markingPhase) statusDiv.innerText = 'Označte mrtvé kameny'; }, 2500);
+        }
+
+        // ── Bensonův algoritmus: řetězce, které jsou NEZNIČITELNĚ živé (≥ 2 vitální oblasti). ──
+        // Sound, ale neúplný: neprokáže život u všech živých skupin (seki, velká oka), jen u těch jistých.
+        function bensonAlive(state, color) {
+            const N = BOARD_SIZE, dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+            const chainOf = new Array(N * N).fill(-1), chains = [];
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+                if (state[r][c] !== color || chainOf[r * N + c] >= 0) continue;
+                const idx = chains.length, stones = [], q = [[r, c]];
+                chainOf[r * N + c] = idx;
+                while (q.length) {
+                    const [cr, cc] = q.pop(); stones.push([cr, cc]);
+                    for (const [dr, dc] of dirs) {
+                        const nr = cr + dr, nc = cc + dc;
+                        if (nr >= 0 && nr < N && nc >= 0 && nc < N && state[nr][nc] === color && chainOf[nr * N + nc] < 0) {
+                            chainOf[nr * N + nc] = idx; q.push([nr, nc]);
+                        }
+                    }
+                }
+                chains.push(stones);
+            }
+            const regionOf = new Array(N * N).fill(-1), regions = [];
+            for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+                if (state[r][c] === color || regionOf[r * N + c] >= 0) continue;
+                const idx = regions.length, empties = [], border = new Set(), q = [[r, c]];
+                regionOf[r * N + c] = idx;
+                while (q.length) {
+                    const [cr, cc] = q.pop();
+                    if (state[cr][cc] === 0) empties.push([cr, cc]);
+                    for (const [dr, dc] of dirs) {
+                        const nr = cr + dr, nc = cc + dc;
+                        if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
+                        if (state[nr][nc] === color) border.add(chainOf[nr * N + nc]);
+                        else if (regionOf[nr * N + nc] < 0) { regionOf[nr * N + nc] = idx; q.push([nr, nc]); }
+                    }
+                }
+                regions.push({ empties, border, vital: new Set() });
+            }
+            for (const reg of regions) {
+                for (const ch of reg.border) {
+                    const ok = reg.empties.length > 0 && reg.empties.every(([er, ec]) =>
+                        dirs.some(([dr, dc]) => {
+                            const nr = er + dr, nc = ec + dc;
+                            return nr >= 0 && nr < N && nc >= 0 && nc < N && chainOf[nr * N + nc] === ch;
+                        }));
+                    if (ok) reg.vital.add(ch);
+                }
+            }
+            const aliveC = new Set(chains.map((_, i) => i)), liveR = new Set(regions.map((_, i) => i));
+            let changed = true;
+            while (changed) {
+                changed = false;
+                for (const ch of [...aliveC]) {
+                    let n = 0;
+                    for (const ri of liveR) if (regions[ri].vital.has(ch)) n++;
+                    if (n < 2) { aliveC.delete(ch); changed = true; }
+                }
+                for (const ri of [...liveR]) {
+                    for (const ch of regions[ri].border) {
+                        if (!aliveC.has(ch)) { liveR.delete(ri); changed = true; break; }
+                    }
+                }
+            }
+            const out = new Set();
+            for (const ch of aliveC) for (const [r, c] of chains[ch]) out.add(r + ',' + c);
+            return out;
+        }
+
         function enterMarkingPhase() {
-            // Pokud je vyhodnocování mrtvych kamenů vypnuto, přeskoč rovnou na skóre
+            statusNote = '';
+            // Pokud je vyhodnocování mrtvých kamenů vypnuto, přeskoč rovnou na skóre
             if (!document.getElementById('chkDeadStones').checked) {
                 gameOver = true;
                 clearInterval(timerInterval);
@@ -1245,56 +1432,58 @@
             deadStones = new Set();
             gameOver = false;
             clearInterval(timerInterval);
+            aliveStones = new Set([...bensonAlive(boardState, 1), ...bensonAlive(boardState, 2)]);
             statusDiv.innerText = 'Označte mrtvé kameny';
-            statusDiv.style.color = '#e94560';
+            statusDiv.style.color = 'var(--st-alert)';
             document.getElementById('btnPass').style.display = 'none';
             document.getElementById('btnConfirmScore').style.display = 'block';
+            updatePlayerBoxes();
             drawBoard();
         }
 
-        function calculateScore() {
-            let blackStones = 0, whiteStones = 0;
-            let blackTerritory = 0, whiteTerritory = 0;
-            let visitedEmpty = new Set();
-
-            for (let r = 0; r < BOARD_SIZE; r++) {
-                for (let c = 0; c < BOARD_SIZE; c++) {
-                    if (boardState[r][c] === 1) blackStones++;
-                    else if (boardState[r][c] === 2) whiteStones++;
-                    else if (boardState[r][c] === 0 && !visitedEmpty.has(r + ',' + c)) {
-                        
-                        let reachesBlack = false, reachesWhite = false;
-                        let territorySize = 0;
-                        let queue = [[r, c]];
-                        let tVisited = new Set();
-                        tVisited.add(r + ',' + c);
-
+        // Čistá funkce: kameny + území (prázdná oblast sousedící jen s jednou barvou)
+        function countArea(state) {
+            let blackStones = 0, whiteStones = 0, blackTerritory = 0, whiteTerritory = 0;
+            const N = BOARD_SIZE, visited = new Set();
+            const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    if (state[r][c] === 1) blackStones++;
+                    else if (state[r][c] === 2) whiteStones++;
+                    else if (!visited.has(r + ',' + c)) {
+                        let reachesBlack = false, reachesWhite = false, size = 0;
+                        const queue = [[r, c]];
+                        visited.add(r + ',' + c);
                         while (queue.length > 0) {
-                            let [cr, cc] = queue.shift();
-                            territorySize++;
-                            visitedEmpty.add(cr + ',' + cc);
-
-                            const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
-                            for (let [dr, dc] of dirs) {
-                                let nr = cr + dr, nc = cc + dc;
-                                if (nr >= 0 && nr < BOARD_SIZE && nc >= 0 && nc < BOARD_SIZE) {
-                                    if (boardState[nr][nc] === 1) reachesBlack = true;
-                                    else if (boardState[nr][nc] === 2) reachesWhite = true;
-                                    else if (boardState[nr][nc] === 0 && !tVisited.has(nr + ',' + nc)) {
-                                        tVisited.add(nr + ',' + nc); queue.push([nr, nc]);
-                                    }
-                                }
+                            const [cr, cc] = queue.pop();
+                            size++;
+                            for (const [dr, dc] of dirs) {
+                                const nr = cr + dr, nc = cc + dc;
+                                if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
+                                if (state[nr][nc] === 1) reachesBlack = true;
+                                else if (state[nr][nc] === 2) reachesWhite = true;
+                                else if (!visited.has(nr + ',' + nc)) { visited.add(nr + ',' + nc); queue.push([nr, nc]); }
                             }
                         }
-                        
-                        if (reachesBlack && !reachesWhite) blackTerritory += territorySize;
-                        if (reachesWhite && !reachesBlack) whiteTerritory += territorySize;
+                        if (reachesBlack && !reachesWhite) blackTerritory += size;
+                        if (reachesWhite && !reachesBlack) whiteTerritory += size;
                     }
                 }
             }
+            return { blackStones, whiteStones, blackTerritory, whiteTerritory };
+        }
 
+        function recordRankedGame() {
+            gamesPlayed++;
+            lsSet('go_games_played', String(gamesPlayed));
+            if (gamesPlayed >= 10) unlockAch('ten_games');
+        }
+
+        function calculateScore() {
+            const c = cfg();
+            const { blackStones, whiteStones, blackTerritory, whiteTerritory } = countArea(boardState);
             let blackTotal = 0, whiteTotal = 0;
-            const rules = selRules.value;
+            const rules = c.rules;
 
             if (rules === 'chinese') {
                 blackTotal = blackStones + blackTerritory;
@@ -1306,32 +1495,34 @@
 
             const diff = Math.abs(blackTotal - whiteTotal);
             const winner = blackTotal > whiteTotal ? "Černý" : "Bílý";
-            const playerWon = blackTotal > whiteTotal; // hráč = černý
+            const playerTotal = playerColor === 1 ? blackTotal : whiteTotal;
+            const oppTotal    = playerColor === 1 ? whiteTotal : blackTotal;
+            const playerWon = playerTotal > oppTotal;   // z pohledu lidského hráče (ne natvrdo Černý)
+            const ranked = c.ranked;
 
-            statusDiv.innerHTML = `Konec! ${winner} vyhrál o ${diff.toFixed(1)} bodů. <br><small style="font-size:0.8rem">(${rules === 'chinese' ? 'Čínská' : 'Japonská'} prav. Č:${blackTotal} B:${whiteTotal})</small>`;
-            statusDiv.style.color = '#f1c40f';
+            statusDiv.innerHTML = `Konec! ${winner} vyhrál o ${diff.toFixed(1)} bodů. <br><small style="font-size:0.8rem">(${rules === 'chinese' ? 'Čínská' : 'Japonská'} prav. Č:${blackTotal} B:${whiteTotal})${ranked ? '' : ' · nehodnoceno'}</small>`;
+            statusDiv.style.color = 'var(--st-end)';
 
-            // ── Achievement checks ──
-            gamesPlayed++;
-            localStorage.setItem('go_games_played', gamesPlayed);
-            if (gamesPlayed >= 10) unlockAch('ten_games');
-
-            if (playerWon) {
-                unlockAch('first_win');
-                if (diff >= 20) unlockAch('win_20');
-                if (blackPrisoners === 0) unlockAch('no_capture');
-                if (turnCount >= 100) unlockAch('century');
-                if (turnCount < 30) unlockAch('speed_win');
-                if (BOARD_SIZE === 19) unlockAch('big_board');
-                // comeback: vedl o méně než 3 body po 50 tazích a přesto vyhrál
-                if (midgameScore !== null && midgameScore < 3) unlockAch('comeback');
-                // unlock next level
-                const nextId = currentLevel + 1;
-                if (nextId <= 7) unlockLevel(nextId);
-                const achMap = { 2:'beat_l2', 3:'beat_l3', 4:'beat_l4', 5:'beat_l5', 6:'beat_l6', 7:'beat_l7' };
-                if (achMap[currentLevel]) unlockAch(achMap[currentLevel]);
+            // ── Postup (level + achievementy) jen v hodnocené partii: vs AI, bez volného režimu, bez importu ──
+            if (ranked) {
+                recordRankedGame();
+                if (playerWon) {
+                    unlockAch('first_win');
+                    if (diff >= 20) unlockAch('win_20');
+                    if (playerCaptures === 0) unlockAch('no_capture');
+                    if (turnCount >= 100) unlockAch('century');
+                    if (turnCount < 30) unlockAch('speed_win');
+                    if (BOARD_SIZE === 19) unlockAch('big_board');
+                    // comeback: po 50 tazích nevedl o 3+ body (z pohledu hráče) a přesto vyhrál
+                    if (midgameScore !== null && midgameScore < 3) unlockAch('comeback');
+                    const lvId = c.levelIdx + 1;
+                    if (lvId + 1 <= 7) unlockLevel(lvId + 1);
+                    const achMap = { 2:'beat_l2', 3:'beat_l3', 4:'beat_l4', 5:'beat_l5', 6:'beat_l6', 7:'beat_l7' };
+                    if (achMap[lvId]) unlockAch(achMap[lvId]);
+                }
+                if (playerCaptures >= 10) unlockAch('capture_10');
             }
-            if (blackPrisoners >= 10) unlockAch('capture_10');
+            updatePlayerBoxes();
         }
 
         function attemptMove(row, col) {
@@ -1355,97 +1546,111 @@
 
             const myGroup = getGroupInfo(boardState, row, col);
             if (myGroup.liberties === 0 && capturedEnemies === 0) {
-                boardState = backupState; return false; 
+                boardState = backupState; return false;
             }
 
             const newStateString = JSON.stringify(boardState);
-            // Fix 2: Superko – čínská pravidla kontrolují celou historii, japonská jen simple ko
-            const isKoViolation = selRules.value === 'chinese'
+            // Superko – čínská pravidla kontrolují celou historii, japonská jen simple ko
+            const isKoViolation = cfg().rules === 'chinese'
                 ? boardHistory.includes(newStateString)
                 : (boardHistory.length >= 2 && newStateString === boardHistory[boardHistory.length - 2]);
             if (isKoViolation) {
                 boardState = backupState; return false;
             }
 
+            lockCfg();   // od prvního platného tahu je konfigurace partie zamčená
+            statusNote = '';
             if (capturedEnemies > 0) {
                 if (currentPlayer === 1) blackPrisoners += capturedEnemies;
                 else whitePrisoners += capturedEnemies;
+                if (currentPlayer === playerColor) playerCaptures += capturedEnemies;
             }
 
             dbg(`Tah[${row},${col}] ${currentPlayer===playerColor?'HUMAN':'AI'}`,'#ff0');
             playStoneSound();
             turnCount++;
-            // midgame snapshot at turn 50 for comeback achievement
+            // midgame snapshot po 50. tahu pro achievement Comeback (z pohledu hráče)
             if (turnCount === 50) {
-                let bS=0, wS=0;
-                for (let r=0;r<BOARD_SIZE;r++) for(let c=0;c<BOARD_SIZE;c++) {
-                    if (boardState[r][c]===1) bS++; else if(boardState[r][c]===2) wS++;
+                let bS = 0, wS = 0;
+                for (let r = 0; r < BOARD_SIZE; r++) for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (boardState[r][c] === 1) bS++; else if (boardState[r][c] === 2) wS++;
                 }
-                midgameScore = bS - wS; // positive = black leading
+                midgameScore = playerColor === 1 ? bS - wS : wS - bS;
             }
-            lastMove = {r: row, c: col}; 
+            lastMove = {r: row, c: col};
             boardHistory.push(newStateString);
-            consecutivePasses = 0; 
+            consecutivePasses = 0;
             currentPlayer = enemyColor;
-            
+
             updateUI();
             drawBoard();
             startTimer();
+            scheduleAI();
 
             return true;
         }
 
-        // AI TAHA – volá inline computeAIMove přes setTimeout (nulová latence pro UI update)
-        function playAI() {
-            const aiColor = playerColor === 1 ? 2 : 1;
-            if (gameOver || currentPlayer !== aiColor || isAiThinking) return;
-            isAiThinking = true;
-            cpuThinking.style.visibility = "visible";
-            statusDiv.innerText = "CPU na tahu...";
+        // ── AI řízení: žádný poller; AI se spouští přímo z událostí (tah, pas, výběr barvy, zavření menu, import) ──
+        function modalOpen() { return modal.style.display === 'flex'; }
 
-            // setTimeout(0) nechá prohlížeč překreslit UI (cpuThinking indikátor)
-            // před spuštěním synchronního výpočtu
+        function humanCanMove() {
+            if (gameOver || isAiThinking || markingPhase) return false;
+            if (cfg().vsCpu) return colorPicked && currentPlayer === playerColor;
+            return true;
+        }
+
+        function canAIMove() {
+            if (!cfg().vsCpu || !colorPicked) return false;
+            if (gameOver || markingPhase || isAiThinking || modalOpen()) return false;
+            return currentPlayer === (playerColor === 1 ? 2 : 1);
+        }
+
+        function scheduleAI(delay) {
+            clearTimeout(aiTimer);
+            aiTimer = setTimeout(() => { if (canAIMove()) playAI(); }, delay == null ? 60 : delay);
+        }
+
+        function aiPass(note) {
+            consecutivePasses++;
+            statusNote = note || 'CPU pasuje';
+            dbg(`AI PASUJE pasy=${consecutivePasses}`,'#f80');
+            lastMove = null;
+            currentPlayer = playerColor;   // vrátit tah hráči
+            updateUI();
+            drawBoard();
+            if (consecutivePasses >= 2) enterMarkingPhase(); else startTimer();
+        }
+
+        function playAI() {
+            if (!canAIMove()) return;
+            lockCfg();
+            const c = gameCfg;
+            const aiColor = playerColor === 1 ? 2 : 1;
+            const gid = gameId;
+            isAiThinking = true;
+            cpuThinking.style.display = 'block';
+            statusDiv.innerText = 'CPU na tahu...';
+
+            // setTimeout(0) nechá prohlížeč překreslit UI (cpuThinking indikátor) před synchronním výpočtem
             setTimeout(() => {
+                if (gid !== gameId) return;   // mezitím začala nová hra / import
                 try {
-                    const diff = selCpu.value === 'cpu' ? getLevelDifficulty() : selDifficulty.value;
-                    const move = computeAIMove(
-                        boardState,
-                        boardHistory,
-                        diff,
-                        selRules.value === 'chinese'
-                    );
+                    const diff = getLevelDifficulty(c.levelIdx);
+                    const move = computeAIMove(boardState, boardHistory, diff, c.rules === 'chinese', aiColor, consecutivePasses >= 1);
                     isAiThinking = false;
-                    cpuThinking.style.visibility = 'hidden';
-                    if (move) {
+                    cpuThinking.style.display = 'none';
+                    if (gameOver) return;     // čas vypršel během výpočtu
+                    if (move && attemptMove(move.r, move.c)) {
                         dbg(`✓ AI → [${move.r},${move.c}]`,'#0f0');
-                        const ok = attemptMove(move.r, move.c);
-                        if (!ok) {
-                            dbg(`AI tah [${move.r},${move.c}] odmítnut → vynucený PAS`,'#f00');
-                            consecutivePasses++;
-                            lastMove = null;
-                            currentPlayer = playerColor;
-                            updateUI();
-                            drawBoard();
-                            startTimer();
-                            if (consecutivePasses >= 2) { enterMarkingPhase(); }
-                        }
                     } else {
-                        // AI pasuje
-                        consecutivePasses++;
-                        dbg(`AI PASUJE pasy=${consecutivePasses}`,'#f80');
-                        lastMove = null;
-                        currentPlayer = playerColor; // vrátit tah hráči
-                        updateUI();
-                        drawBoard();
-                        startTimer();
-                        if (consecutivePasses >= 2) { enterMarkingPhase(); }
+                        aiPass(move ? 'CPU: tah odmítnut, pasuje' : 'CPU pasuje');
                     }
-                } catch(e) {
+                } catch (e) {
                     console.error('AI error:', e);
                     dbg(`AI EXC: ${e.message}`,'#f00');
                     isAiThinking = false;
-                    cpuThinking.style.visibility = 'hidden';
-                    currentPlayer = playerColor; // vrátit tah hráči při chybě
+                    cpuThinking.style.display = 'none';
+                    currentPlayer = playerColor;   // vrátit tah hráči při chybě
                     lastMove = null;
                     updateUI();
                     drawBoard();
@@ -1456,12 +1661,19 @@
         // --- EVENTY A MENU ---
         const _cpBlack = document.getElementById('cpPickBlack');
         const _cpWhite = document.getElementById('cpPickWhite');
-        if (_cpBlack) _cpBlack.addEventListener('click',()=>{playerColor=1;hideColorPicker();updatePlayerBoxes();});
-        if (_cpWhite) _cpWhite.addEventListener('click',()=>{playerColor=2;hideColorPicker();updatePlayerBoxes();if(selCpu.value==='cpu')setTimeout(()=>playAI(),200);});
+        function pickColor(col) {
+            playerColor = col;
+            colorPicked = true;
+            hideColorPicker();
+            updatePlayerBoxes();
+            updateUI();
+            startTimer();
+            scheduleAI(200);
+        }
+        if (_cpBlack) _cpBlack.addEventListener('click', () => pickColor(1));
+        if (_cpWhite) _cpWhite.addEventListener('click', () => pickColor(2));
 
-        selCpu.addEventListener('change', () => {
-            // rowDifficulty hidden in HTML; freeMode toggle controls rowDifficultyFree // level grid replaces manual difficulty in CPU mode
-        });
+        selCpu.addEventListener('change', () => { updatePlayerBoxes(); updateLevelBadge(); drawBoard(); });
 
         const _chkFree = document.getElementById('chkFreeMode');
         if (_chkFree) _chkFree.addEventListener('change', function() {
@@ -1471,65 +1683,49 @@
             document.getElementById('levelGrid').style.pointerEvents = freeMode ? 'none' : 'auto';
             if (freeMode) renderFreeLevelGrid();
             updateLevelBadge();
+            drawBoard();
         });
 
-        // Zobraz napovedu jen na easy/medium
-        function updateDeadStoneHelp() { /* <details> is native, no JS needed */ }
-        document.getElementById('selDifficulty').addEventListener('change', updateDeadStoneHelp);
-        document.getElementById('chkDeadStones').addEventListener('change', updateDeadStoneHelp);
-
         canvas.addEventListener('click', (event) => {
+            const cell = eventToCell(event);
             if (markingPhase) {
-                const rect = canvas.getBoundingClientRect();
-                const col = Math.floor((event.clientX - rect.left - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-                const row = Math.floor((event.clientY - rect.top - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-                if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE && boardState[row][col] !== 0) {
-                    const group = getGroupCoords(boardState, row, col);
-                    const key0 = group[0];
-                    if (deadStones.has(key0)) {
-                        group.forEach(k => deadStones.delete(k));
-                    } else {
-                        group.forEach(k => deadStones.add(k));
-                    }
-                    drawBoard();
+                if (!cell || boardState[cell.r][cell.c] === 0) return;
+                if (cfg().ranked && aliveStones.has(cell.r + ',' + cell.c)) {
+                    flashStatus('Tuto skupinu nelze označit – je nezničitelně živá (dvě trvalá oka).');
+                    return;
                 }
+                const group = getGroupCoords(boardState, cell.r, cell.c);
+                if (deadStones.has(group[0])) group.forEach(k => deadStones.delete(k));
+                else group.forEach(k => deadStones.add(k));
+                drawBoard();
                 return;
             }
-            const _aiCol = playerColor === 1 ? 2 : 1;
-            if (gameOver || isAiThinking || (selCpu.value === 'cpu' && currentPlayer === _aiCol)) return;
-            // Počítej souřadnice přímo z kliknutí (nezávisle na hoverPos)
-            const clickRect = canvas.getBoundingClientRect();
-            const clickScaleX = canvas.width / clickRect.width;
-            const clickScaleY = canvas.height / clickRect.height;
-            const clickCol = Math.floor(((event.clientX - clickRect.left) * clickScaleX - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-            const clickRow = Math.floor(((event.clientY - clickRect.top) * clickScaleY - MARGIN + GRID_SIZE / 2) / GRID_SIZE);
-            if (clickRow >= 0 && clickRow < BOARD_SIZE && clickCol >= 0 && clickCol < BOARD_SIZE) {
-                attemptMove(clickRow, clickCol); // playAI se zavolá automaticky z attemptMove
-            }
+            if (!cell || !humanCanMove()) return;
+            attemptMove(cell.r, cell.c);   // AI se spustí z attemptMove přes scheduleAI()
         });
 
         document.getElementById('btnPass').addEventListener('click', () => {
-            const aiColorP = playerColor === 1 ? 2 : 1;
-            if (gameOver || isAiThinking || (selCpu.value === 'cpu' && currentPlayer === aiColorP)) return;
+            if (!humanCanMove()) return;
+            lockCfg();
             consecutivePasses++;
+            statusNote = cfg().vsCpu ? 'Pasuješ' : (currentPlayer === 1 ? 'Černý pasuje' : 'Bílý pasuje');
             currentPlayer = currentPlayer === 1 ? 2 : 1;
-            lastMove = null; 
+            lastMove = null;
             updateUI();
             drawBoard();
-            
+
             if (consecutivePasses >= 2) {
                 enterMarkingPhase();
             } else {
                 startTimer();
-                if (selCpu.value === 'cpu' && !gameOver) {
-                    const _acPass = playerColor === 1 ? 2 : 1;
-                    if (currentPlayer === _acPass) playAI();
-                }
+                scheduleAI();
             }
         });
 
         document.getElementById('btnConfirmScore').addEventListener('click', () => {
+            const ranked = cfg().ranked;
             deadStones.forEach(key => {
+                if (ranked && aliveStones.has(key)) return;   // pojistka proti označení nezničitelně živých skupin
                 const [r, c] = key.split(',').map(Number);
                 const color = boardState[r][c];
                 if (color === 1) whitePrisoners++;
@@ -1548,50 +1744,86 @@
         document.getElementById('btnSettings').addEventListener('click', () => { modal.style.display = 'flex'; });
         document.getElementById('btnCloseModal').addEventListener('click', () => {
             modal.style.display = 'none';
-            // Show color picker only if no moves yet and CPU mode and game just started
-            const gameStarted = boardHistory.length > 1 || turnCount > 0;
-            if (selCpu.value === 'cpu' && !gameStarted && !gameOver) {
+            const gameStarted = !!gameCfg || boardHistory.length > 1 || turnCount > 0;
+            if (selCpu.value === 'cpu' && !gameStarted && !gameOver && !colorPicked) {
                 showColorPicker();
-
             } else {
-                if (chkTimer.checked && !gameOver) startTimer();
-                else clearInterval(timerInterval);
+                startTimer();
+                scheduleAI();
             }
         });
 
         document.getElementById('btnNewGame').addEventListener('click', () => {
-            // Fix 5: přepočítat velikost desky
             const newSize = parseInt(document.getElementById('selBoardSize').value);
             recalcBoardDimensions(newSize);
+            gameId++;
+            clearTimeout(aiTimer); clearTimeout(flashTimer);
 
             boardState = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
             currentPlayer = 1; boardHistory = [JSON.stringify(boardState)];
             consecutivePasses = 0; gameOver = false;
             blackPrisoners = 0; whitePrisoners = 0;
             timeLeft = { 1: 300, 2: 300 }; lastMove = null;
-            isAiThinking = false; cpuThinking.style.visibility = "hidden";
+            isAiThinking = false; cpuThinking.style.display = 'none';
             hoverPos = null; rafPending = false;
-            markingPhase = false; deadStones = new Set();
-            turnCount = 0; midgameScore = null; aiTurnCount = 0;
+            markingPhase = false; deadStones = new Set(); aliveStones = new Set();
+            turnCount = 0; midgameScore = null; aiTurnCount = 0; playerCaptures = 0;
+            statusNote = '';
+            gameCfg = null; colorPicked = false; playerColor = 1;
             // freeMode persists across games
             document.getElementById('btnPass').style.display = 'block';
             document.getElementById('btnConfirmScore').style.display = 'none';
-            
-            playerColor = 1;
+
             modal.style.display = 'none';
-            updateUI(); drawBoard(); clearInterval(timerInterval);
-            if(chkTimer.checked) startTimer();
-            if (selCpu.value === 'cpu') showColorPicker();
+            clearInterval(timerInterval);
+            updateLevelBadge(); updateUI(); drawBoard();
+            if (selCpu.value === 'cpu') showColorPicker();   // časomíra a AI startují až po výběru barvy
+            else startTimer();
         });
 
         // JSON EXPORT / IMPORT
         document.getElementById('btnExport').addEventListener('click', () => {
-            const dataToExport = { boardState, currentPlayer, boardHistory, consecutivePasses, gameOver, blackPrisoners, whitePrisoners, timeLeft, lastMove };
+            const c = cfg();
+            const dataToExport = {
+                saveFormat: 2,
+                boardSize: BOARD_SIZE, boardState, currentPlayer, boardHistory, consecutivePasses, gameOver,
+                blackPrisoners, whitePrisoners, timeLeft, lastMove,
+                playerColor, rules: c.rules, vsCpu: c.vsCpu, free: c.free, levelIdx: c.levelIdx,
+                turnCount, playerCaptures, aiTurnCount
+            };
             const blob = new Blob([JSON.stringify(dataToExport, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url; a.download = 'moje_go_partie.json'; a.click(); URL.revokeObjectURL(url);
         });
+
+        // Validace celého souboru PŘED jakoukoli změnou stavu (atomický import)
+        function parseSave(d) {
+            if (!d || typeof d !== 'object') throw new Error('Neplatný soubor');
+            const bs = d.boardState;
+            const N = Array.isArray(bs) ? bs.length : 0;
+            if (![9, 13, 19].includes(N)) throw new Error('Nepodporovaná velikost desky');
+            if (d.boardSize !== undefined && d.boardSize !== N) throw new Error('Velikost desky nesedí');
+            if (!bs.every(row => Array.isArray(row) && row.length === N && row.every(v => v === 0 || v === 1 || v === 2))) throw new Error('Poškozená deska');
+            if (d.currentPlayer !== 1 && d.currentPlayer !== 2) throw new Error('Neplatný hráč na tahu');
+            const num = (v, def, lo, hi) => (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi) ? v : def;
+            const tl = d.timeLeft && typeof d.timeLeft === 'object' ? d.timeLeft : {};
+            const hist = (Array.isArray(d.boardHistory) && d.boardHistory.length && d.boardHistory.every(s => typeof s === 'string'))
+                ? d.boardHistory : [JSON.stringify(bs)];
+            const lm = d.lastMove && Number.isInteger(d.lastMove.r) && Number.isInteger(d.lastMove.c)
+                && d.lastMove.r >= 0 && d.lastMove.r < N && d.lastMove.c >= 0 && d.lastMove.c < N ? { r: d.lastMove.r, c: d.lastMove.c } : null;
+            return {
+                N, board: bs.map(row => [...row]), currentPlayer: d.currentPlayer, history: hist,
+                passes: num(d.consecutivePasses, 0, 0, 2) | 0, gameOver: !!d.gameOver,
+                bPris: num(d.blackPrisoners, 0, 0, 1e4) | 0, wPris: num(d.whitePrisoners, 0, 0, 1e4) | 0,
+                timeLeft: { 1: num(tl[1], 300, 0, 36000) | 0, 2: num(tl[2], 300, 0, 36000) | 0 },
+                lastMove: lm, playerColor: d.playerColor === 2 ? 2 : 1,
+                rules: d.rules === 'chinese' ? 'chinese' : 'japanese',
+                vsCpu: d.vsCpu !== false, free: !!d.free, levelIdx: num(d.levelIdx, 0, 0, 6) | 0,
+                turnCount: num(d.turnCount, 0, 0, 1e4) | 0, playerCaptures: num(d.playerCaptures, 0, 0, 1e4) | 0,
+                aiTurnCount: num(d.aiTurnCount, 0, 0, 1e6) | 0
+            };
+        }
 
         const fileImportInput = document.getElementById('fileImport');
         document.getElementById('btnImport').addEventListener('click', () => { fileImportInput.click(); });
@@ -1600,22 +1832,42 @@
             if (!file) return;
             const reader = new FileReader();
             reader.onload = (e) => {
-                try {
-                    const data = JSON.parse(e.target.result);
-                    boardState = data.boardState; currentPlayer = data.currentPlayer;
-                    boardHistory = data.boardHistory; consecutivePasses = data.consecutivePasses || 0;
-                    gameOver = data.gameOver || false; blackPrisoners = data.blackPrisoners || 0;
-                    whitePrisoners = data.whitePrisoners || 0; timeLeft = data.timeLeft || { 1: 300, 2: 300 };
-                    lastMove = data.lastMove || null; isAiThinking = false; cpuThinking.style.visibility = "hidden";
-                    
-                    modal.style.display = 'none';
-                    updateUI(); drawBoard(); clearInterval(timerInterval);
-                    if(chkTimer.checked && !gameOver) startTimer();
-                    alert("Partie úspěšně načtena!");
-                } catch (err) { alert("Chyba při načítání souboru."); }
+                let s;
+                try { s = parseSave(JSON.parse(e.target.result)); }
+                catch (err) { alert("Chyba při načítání souboru: " + err.message); return; }
+
+                gameId++;
+                clearTimeout(aiTimer); clearTimeout(flashTimer); clearInterval(timerInterval);
+                recalcBoardDimensions(s.N);
+                document.getElementById('selBoardSize').value = String(s.N);
+                selRules.value = s.rules;
+                selCpu.value = s.vsCpu ? 'cpu' : 'human';
+                boardState = s.board; currentPlayer = s.currentPlayer; boardHistory = s.history;
+                consecutivePasses = s.passes; gameOver = s.gameOver;
+                blackPrisoners = s.bPris; whitePrisoners = s.wPris; timeLeft = s.timeLeft; lastMove = s.lastMove;
+                playerColor = s.playerColor; turnCount = s.turnCount; playerCaptures = s.playerCaptures; aiTurnCount = s.aiTurnCount;
+                midgameScore = null;
+                // Načtená partie je vždy nehodnocená (jinak by šlo export/import zneužít k „save-scummingu“)
+                gameCfg = { vsCpu: s.vsCpu, free: s.free, levelIdx: s.levelIdx, rules: s.rules, ranked: false };
+                colorPicked = true; hideColorPicker();
+                isAiThinking = false; cpuThinking.style.display = 'none';
+                markingPhase = false; deadStones = new Set(); aliveStones = new Set(); hoverPos = null;
+                document.getElementById('btnPass').style.display = 'block';
+                document.getElementById('btnConfirmScore').style.display = 'none';
+                modal.style.display = 'none';
+                statusNote = 'Partie načtena (nehodnoceno)';
+                updateLevelBadge(); updateUI(); drawBoard();
+                if (gameOver) {
+                    statusDiv.innerText = 'Načtená partie je ukončena.';
+                } else if (consecutivePasses >= 2) {
+                    enterMarkingPhase();
+                } else {
+                    startTimer();
+                    scheduleAI(200);
+                }
             };
             reader.readAsText(file);
-            fileImportInput.value = ""; 
+            fileImportInput.value = "";
         });
 
         boardHistory.push(JSON.stringify(boardState));
@@ -1623,36 +1875,25 @@
         renderFreeLevelGrid();
         updateLevelBadge();
         renderAchList();
-        // rowDifficulty hidden in HTML; freeMode toggle controls rowDifficultyFree
         updateUI();
         drawBoard();
-        showColorPicker();
+        if (selCpu.value === 'cpu') showColorPicker();
 
         // ── THEME TOGGLE ──────────────────────────────────────────────────────
         (function() {
             const chkTheme = document.getElementById('chkTheme');
             const html = document.documentElement;
-            // Load saved theme
-            const saved = localStorage.getItem('go_theme') || 'dark';
+            const saved = lsGet('go_theme') === 'light' ? 'light' : 'dark';
             html.setAttribute('data-theme', saved);
             chkTheme.checked = (saved === 'light');
 
             chkTheme.addEventListener('change', () => {
                 const theme = chkTheme.checked ? 'light' : 'dark';
                 html.setAttribute('data-theme', theme);
-                localStorage.setItem('go_theme', theme);
+                lsSet('go_theme', theme);
+                drawBoard();
             });
         })();
-
-
-
-        // ── AI POLLER — jeden interval, spustí AI kdykoli je na tahu ──────
-        setInterval(() => {
-            if (gameOver || markingPhase || isAiThinking) return;
-            if (selCpu.value !== 'cpu') return;
-            const aiCol = playerColor === 1 ? 2 : 1;
-            if (currentPlayer === aiCol) { dbg(`POLLER→AI cp=${currentPlayer}`,'#f0f'); playAI(); }
-        }, 500);
 
     </script>
 
