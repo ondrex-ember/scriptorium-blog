@@ -997,6 +997,8 @@ const HIST_EVENTS = {
 function requestImprimatur(order){
   const L=G.lang;
   if(!G.imprimaturQueue) G.imprimaturQueue=[];
+  // A denied request may be filed again
+  G.imprimaturQueue = G.imprimaturQueue.filter(x=>!(x.instanceId===order.instanceId && x.status==="denied"));
   // Check if already in queue
   if(G.imprimaturQueue.find(x=>x.instanceId===order.instanceId)) return;
   G.imprimaturQueue.push({
@@ -1779,7 +1781,10 @@ function rotateOrders(){
   }
   // Leipzig bonus slot — always a high-value order
   if(isLeipzig && !G._leipzigBonusShown){
-    const luxPool = ORDER_POOL.filter(o=>(o.type==="luxury"||o.type==="state")&&!existingIds.has(o.id));
+    const luxPool = ORDER_POOL.filter(o=>(o.type==="luxury"||o.type==="state")&&!existingIds.has(o.id)
+      &&!(o.story&&((o.availFromYear||1)>G.gameYear
+        ||(G.dismissedStory||[]).includes(o.storyId)
+        ||G.activeOrders.some(x=>x.id===o.id))));
     if(luxPool.length){
       const bonus = luxPool[Math.floor(Math.random()*luxPool.length)];
       if(G.reputation >= (bonus.type==="luxury"?7:4)){
@@ -1862,7 +1867,10 @@ function fulfillOrder(instanceId){
   const leiptMult = isLeipzig ? 1.8 : 1.0;
   const agentMult = hasAgent ? 1.1 : 1.0;
   const popBonus = (G.reformation && o.type==="popular") ? 2 : 0;
-  const baseReward = Math.round(o.reward * leiptMult * agentMult * (0.8 + quality*0.08)) + popBonus;
+  // Secret printing pays double — only while there is no approved Imprimatur
+  const secretMult = (G.reformation && o.type==="religious" && o.secretPrint
+    && getImprimaturStatus(instanceId)?.status!=="approved") ? 2 : 1;
+  const baseReward = Math.round(o.reward * leiptMult * agentMult * secretMult * (0.8 + quality*0.08)) + popBonus;
   // Patron bonus
   const fullReward = applyPatronBonus(o, baseReward);
   const patronBonus = fullReward - baseReward;
@@ -2635,7 +2643,8 @@ function advanceRound(){
   const isPrep = round < PREP;
   const isLastRound = round >= ROUNDS_PER_YEAR-1;
   let gold=p.gold, mor=p.morale, debt=p.debt;
-  const log=[...p.log];
+  const log=p.log; // same array as logPush() writes to, so nothing logged this round is lost
+  const _oldLen=log.length;
   const evts=[];
 
   // Music mood on round change
@@ -2797,9 +2806,8 @@ function advanceRound(){
   // Tag new log entries (those not already in p.log) with real timestamp
   const _now=new Date();
   const _ts=`[ts:${String(_now.getDate()).padStart(2,'0')}.${String(_now.getMonth()+1).padStart(2,'0')} ${String(_now.getHours()).padStart(2,'0')}:${String(_now.getMinutes()).padStart(2,'0')}]`;
-  const _oldLen=p.log.length;
   const _taggedLog=log.map((entry,i)=>{
-    if(i<_oldLen) return entry; // existing entry, no change
+    if(i<_oldLen||entry.includes("[ts:")) return entry; // existing or already stamped entry, no change
     return entry.replace(/^(__(PROD|ECO|EVT|FLAVOR)__)/,`$1${_ts} `);
   });
 
@@ -2845,6 +2853,9 @@ function startInterseason(){
   G.year += 1;
   G.totalYears += 1;
   G.round = 0;
+  // Round counter restarts in January — carry open deadlines and pending requests over
+  G.activeOrders = G.activeOrders.map(o=>({...o, deadline:o.deadline-ROUNDS_PER_YEAR}));
+  if(G.imprimaturQueue) G.imprimaturQueue = G.imprimaturQueue.map(x=>({...x, requestedRound:x.requestedRound-ROUNDS_PER_YEAR}));
   G.phase = "interseason";
   // Reset yearly Turkish threat flag
   G.histEvents = (G.histEvents||[]).filter(e=>e!=="turkish_this_year");
@@ -3200,6 +3211,27 @@ const STORY_BOOKS = {
     journalAccept_cs:"Vytiskl jsem husitský traktát. Správce šlechtice platil dobře. Biskup to uslyší.",
     journalDecline_en:"I declined the Czech commission. The steward shrugged. He said Kutná Hora would do it.",
     journalDecline_cs:"Odmítl jsem českou zakázku. Správce pokrčil rameny. Řekl, že to udělá Kutná Hora.",
+  },
+  luther: {
+    id:"luther",
+    side:"heresy",
+    en:"The Ninety-Five Theses",
+    cs:"Devadesát pět tezí",
+    subtitle_en:"Martin Luther · Wittenberg 1517",
+    subtitle_cs:"Martin Luther · Wittenberg 1517",
+    icon:"📌",
+    context_en:"A student courier arrives with a single manuscript: print it tonight, distribute it tomorrow, do not put your name to it. The theses attack indulgences — the trade that feeds half the presses in the Empire.",
+    context_cs:"Studentský kurýr přichází s jediným rukopisem: vytiskni to dnes v noci, zítra rozdej a nedávej k tomu své jméno. Teze útočí na odpustky — obchod, který živí polovinu lisů v říši.",
+    dilemma_en:"It pays almost nothing and the bishop will ask whose type it was. But the prestige of being first may outlast any punishment.",
+    dilemma_cs:"Neplatí to skoro nic a biskup se bude ptát, čí je to písmo. Ale prestiž z toho, že jsi byl první, může přežít každý trest.",
+    censorTokens:3,
+    reward:8, prestige:6, duration:1,
+    req:{paper:2,ink:1,letters:true},
+    workers:["compositor"],
+    journalAccept_en:"I printed the theses by candlelight and left the colophon empty. By morning the courier was gone, and so were the sheets.",
+    journalAccept_cs:"Vytiskl jsem teze při svíčce a kolofon nechal prázdný. Ráno byl kurýr pryč a archy s ním.",
+    journalDecline_en:"I sent the student away. He did not argue. He only asked where the next press was.",
+    journalDecline_cs:"Poslal jsem studenta pryč. Nehádal se. Jen se zeptal, kde je další lis.",
   },
 };
 
@@ -4333,7 +4365,8 @@ function render(){
       onMouseenter:e=>e.target.style.opacity="1",
       onMouseleave:e=>e.target.style.opacity=".7",
       onClick:()=>{G.showAchievements=!G.showAchievements;render();}},
-      `🏆${(G.achievements||[]).length>0?h("span",{style:{fontSize:"9px",verticalAlign:"top",color:"var(--gold)"}}," "+(G.achievements||[]).length):""}`,
+      "🏆",
+      (G.achievements||[]).length>0?h("span",{style:{fontSize:"9px",verticalAlign:"top",color:"var(--gold)"}}," "+(G.achievements||[]).length):null
     ));
   resBar.append(ecoRow);
 
@@ -4622,6 +4655,7 @@ function render(){
         title:L==="en"?"Engraver + 1 paper → frisket frame (−50% imposition risk, +quality)":"Rytec + 1 papír → frisket (−50% riziko impozice, +kvalita)",
         onClick:()=>makeFrisket()},
         L==="en"?"🖼️ Frisket":"🖼️ Frisket")));
+    pressSec.append(dash);
     // Press upgrade button
     const curLv=G.pressLevel||1;
     if(curLv<3){
@@ -6488,7 +6522,7 @@ function render(){
         L==="en"?"No transactions yet.":"Žádné transakce zatím."));
     } else {
       ecoLogs.forEach(l=>{
-        const txt=l.replace("__ECO__","");
+        const txt=l.replace("__ECO__","").replace(/\[ts:[^\]]+\] ?/,"");
         const isPos=txt.includes("+")&&!txt.includes("debt")&&!txt.includes("dluh");
         incSec.append(h("div",{style:{
           fontSize:"10px",padding:"3px 6px",borderBottom:"1px solid var(--border)",
@@ -6496,6 +6530,7 @@ function render(){
         }},txt));
       });
     }
+    content.append(incSec);
 
   // ── TAB: SETTINGS ──
   } else if(p.tab==="settings"){
@@ -6595,7 +6630,7 @@ function render(){
       h("div",{class:"settings-label"},L==="en"?"Reset game":"Smazat hru"),
       h("button",{class:"btn btn-s btn-danger",onClick:()=>{
         if(confirm(L==="en"?"Reset all progress?":"Smazat veškerý pokrok?")){
-          localStorage.removeItem("kt_v1");G=initState();G.availOrders=genOrderPool(1,5);render();
+          localStorage.removeItem("kt_v1");G=initState();G.availOrders=genOrderPool(1,5);initMarketPrices();updateMarketPrices();render();
         }
       }},L==="en"?"Reset":"Smazat")));
     // Dev: preview verdict
@@ -7267,7 +7302,7 @@ function renderIncomingTab(content,L){
       L==="en"?"No transactions yet.":"Žádné transakce zatím."));
   } else {
     ecoLogs.forEach(l=>{
-      const txt=l.replace("__ECO__","");
+      const txt=l.replace("__ECO__","").replace(/\[ts:[^\]]+\] ?/,"");
       const isPos=txt.includes("+")&&!txt.includes("debt")&&!txt.includes("dluh");
       incSec.append(h("div",{style:{
         fontSize:"10px",padding:"4px 6px",borderBottom:"1px solid var(--border)",
@@ -7684,7 +7719,7 @@ function renderVerdictScreen(app){
       onClick:()=>{
         if(confirm(L==="en"?"Start new game? Progress will be saved first."
                            :"Nová hra? Pokrok bude nejdřív uložen.")){
-          saveGame(); G=initState(); G.availOrders=genOrderPool(1,5); render();
+          saveGame(); G=initState(); G.availOrders=genOrderPool(1,5); initMarketPrices(); updateMarketPrices(); render();
         }}},L==="en"?"🖨️ New Game":"🖨️ Nová hra"),
     h("button",{class:"btn btn-s",style:{padding:"10px 20px",fontSize:"12px"},
       onClick:()=>saveGame()},L==="en"?"💾 Save Record":"💾 Uložit"),
@@ -7716,8 +7751,8 @@ const WORKSHOP_ENTRIES={
       id:f.id, icon:"📄",
       en:f.en||f.id, cs:f.cs||f.id,
       unlocked:(G.formatUnlocks||[]).includes(f.id)||f.id==="plano",
-      details_en:`Symbol: ${f.symbol||"—"} · Paper req: ${f.reqPaper||"?"} · Ink: ${f.reqInk||"?"} · Duration: ${f.baseDuration||"?"}mo · Base value: ${f.baseValue||"?"}g`,
-      details_cs:`Symbol: ${f.symbol||"—"} · Papír: ${f.reqPaper||"?"} · Inkoust: ${f.reqInk||"?"} · Trvání: ${f.baseDuration||"?"}m · Základní cena: ${f.baseValue||"?"}g`,
+      details_en:`Symbol: ${f.symbol||"—"} · Paper req: ${f.paperCost} · Ink: ${f.inkCost} · Base value: ${f.baseValue||"?"}g`,
+      details_cs:`Symbol: ${f.symbol||"—"} · Papír: ${f.paperCost} · Inkoust: ${f.inkCost} · Základní cena: ${f.baseValue||"?"}g`,
       lore_en:f.lore_en||"", lore_cs:f.lore_cs||"",
     })),
   },
