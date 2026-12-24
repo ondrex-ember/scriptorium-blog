@@ -946,14 +946,14 @@ const HIST_EVENTS = {
       {icon:"📣", text:"Poptávka po populárních letácích roste — Populární zakázky +2g každá."},
     ],
     choices_en: [
-      {id:"loyal", title:"Remain Loyal to the Church", desc:"Obtain Imprimatur for all religious work. Safer, but slower and costlier. Reputation +2."},
+      {id:"loyal", title:"Remain Loyal to the Church", desc:"Obtain Imprimatur for all religious work. Safer, but slower. Reputation +2, religious orders pay +25%, fewer inspections. Nobody will bring you forbidden books."},
       {id:"neutral", title:"Print What Pays", desc:"Follow rules publicly, test them privately. No bonus, no penalty — navigate case by case."},
-      {id:"reform", title:"Side with the Reformers", desc:"Print reformist texts openly. Prestige +10 now, but Cenzura risk doubles. Reputation -2."},
+      {id:"reform", title:"Side with the Reformers", desc:"Print reformist texts openly. Prestige +10 now, but Cenzura risk doubles. Reputation -2, popular and forbidden orders pay double, more inspections. The bishop stops being your patron."},
     ],
     choices_cs: [
-      {id:"loyal", title:"Zůstat věrný Církvi", desc:"Získej imprimatur pro všechna náboženská díla. Bezpečnější, ale pomalejší. Reputace +2."},
+      {id:"loyal", title:"Zůstat věrný Církvi", desc:"Získej imprimatur pro všechna náboženská díla. Bezpečnější, ale pomalejší. Reputace +2, náboženské zakázky +25 %, méně prohlídek. Zakázané knihy ti nikdo nenabídne."},
       {id:"neutral", title:"Tisknout co platí", desc:"Veřejně dodržuj pravidla, soukromě testuj hranice. Naviguj případ od případu."},
-      {id:"reform", title:"Přidat se k reformistům", desc:"Tiskni reformní texty otevřeně. Prestiž +10 hned, ale riziko cenzury se zdvojnásobí. Reputace -2."},
+      {id:"reform", title:"Přidat se k reformistům", desc:"Tiskni reformní texty otevřeně. Prestiž +10 hned, ale riziko cenzury se zdvojnásobí. Reputace -2, populární a zakázané zakázky za dvojnásobek, více prohlídek. Biskup přestane být tvým mecenášem."},
     ],
   },
   index: {
@@ -1061,6 +1061,7 @@ function resolveHistEvent(eventId, choiceId){
       logPush(`__EVT__✝️ ${L==="en"?"Stance: Loyal to Church. Imprimatur required for all religious work.":"Postoj: Věrnost Církvi. Imprimatur vyžadován pro všechna náboženská díla."}`);
     } else if(choiceId==="reform"){
       G.prestige+=10; G.reputation=clamp(G.reputation-2,0,10);
+      G.activePatrons=(G.activePatrons||[]).filter(id=>id!=="bishop");
       logPush(`__EVT__✊ ${L==="en"?"Stance: Reform. Secret printing available. Cenzura risk doubled.":"Postoj: Reformace. Tajný tisk dostupný. Riziko cenzury zdvojnásobeno."}`);
     } else {
       logPush(`__EVT__⚖️ ${L==="en"?"Stance: Neutral. Navigate each case as it comes.":"Postoj: Neutralita. Každý případ posuzuj zvlášť."}`);
@@ -1349,7 +1350,7 @@ function initState(){
     help: false,
 
     // Economy
-    gold: 25,
+    gold: 42,
     prestige: 0,
     reputation: 5,    // 0-10 track, unlocks order types
 
@@ -1714,6 +1715,7 @@ function buildWorkerBackground(w, L){
 // ── ORDER helpers ────────────────────────────────────────────
 // ── ORDER MARKET SYSTEM ──────────────────────────────────────
 // Pool of orders already seen this year (to avoid repeats)
+let _orderSeq=0; // orders of one batch share the same millisecond
 function genSingleOrder(gameYear, excludeIds){
   let pool = [...ORDER_POOL];
   if(G.reputation < 4) pool = pool.filter(o=>o.type!=="state"&&o.type!=="luxury");
@@ -1724,6 +1726,7 @@ function genSingleOrder(gameYear, excludeIds){
     if(!o.story) return true;
     if((o.availFromYear||1) > gameYear) return false;
     if(dismissed.has(o.storyId)) return false;
+    if(G.reformationStance==="loyal" && STORY_BOOKS[o.storyId]?.side==="heresy") return false;
     // Don't show if already in active orders or availOrders
     const activeIds = new Set((G.activeOrders||[]).map(x=>x.id));
     const availIds = new Set((G.availOrders||[]).map(x=>x.id));
@@ -1744,7 +1747,7 @@ function genSingleOrder(gameYear, excludeIds){
   if(!pick) return null;
   return {
     ...pick,
-    instanceId: "oi"+Date.now()+Math.floor(Math.random()*9999),
+    instanceId: "oi"+Date.now()+"_"+(++_orderSeq),
     deadline: G.round + pick.duration,
     progress: 0, accepted: false,
     appearedRound: G.round,
@@ -1843,6 +1846,7 @@ function canFulfillOrder(o){
   if(req.ink && r.ink < req.ink) return false;
   if(req.vellum && r.vellum < req.vellum) return false;
   if(req.letters && G.letters < 3) return false;
+  if(pressFree() < orderPulls(o)) return false;
   if(o.workers){
     for(const wp of o.workers){
       const hasWorker = G.workers.some(w=>w.prof===wp && w.task!=="idle");
@@ -1855,6 +1859,7 @@ function fulfillOrder(instanceId){
   const L=G.lang;
   const o = G.activeOrders.find(x=>x.instanceId===instanceId);
   if(!o || !canFulfillOrder(o)) return;
+  G.pressUsed=(G.pressUsed||0)+orderPulls(o);
   if(o.req.paper)  G.res.paper  -= o.req.paper;
   if(o.req.ink)    G.res.ink    -= o.req.ink;
   if(o.req.vellum) G.res.vellum -= o.req.vellum;
@@ -1867,10 +1872,14 @@ function fulfillOrder(instanceId){
   const leiptMult = isLeipzig ? 1.8 : 1.0;
   const agentMult = hasAgent ? 1.1 : 1.0;
   const popBonus = (G.reformation && o.type==="popular") ? 2 : 0;
+  const forbidden = o.story && STORY_BOOKS[o.storyId]?.side==="heresy";
+  const stancePay = !G.reformation ? 1
+    : G.reformationStance==="loyal"  ? (o.type==="religious"&&!forbidden ? ENGINE.loyalReligious : 1)
+    : G.reformationStance==="reform" ? (forbidden ? ENGINE.reformForbidden : o.type==="popular" ? ENGINE.reformPopular : 1) : 1;
   // Secret printing pays double — only while there is no approved Imprimatur
   const secretMult = (G.reformation && o.type==="religious" && o.secretPrint
     && getImprimaturStatus(instanceId)?.status!=="approved") ? 2 : 1;
-  const baseReward = Math.round(o.reward * leiptMult * agentMult * secretMult * (0.8 + quality*0.08)) + popBonus;
+  const baseReward = Math.round(o.reward * leiptMult * agentMult * secretMult * stancePay * (0.8 + quality*0.08)) + popBonus;
   // Patron bonus
   const fullReward = applyPatronBonus(o, baseReward);
   const patronBonus = fullReward - baseReward;
@@ -2018,6 +2027,9 @@ function printRun(formatId){
     logPush(`__EVT__⛔ ${L==="en"?"Not enough type sets":"Nedostatek sad liter"}`); render(); return;
   }
 
+  if(pressFree()<1){ noPullsToast(); render(); return; }
+  G.pressUsed=(G.pressUsed||0)+1;
+
   // Imposition risk check
   const compLv=getCompositorLevel();
   // Frisket — reduces imposition risk and boosts quality
@@ -2090,7 +2102,7 @@ function printRun(formatId){
   const totalValue=fmt.baseValue*output;
   // Corrector lv3: +2 prestige on luxury
   const corrctPrestigeBonus=(corrctLv>=3&&fmt.id==="luxury")?2:0;
-  const prestige=fmt.prestigeValue*output + (quality>=4?1:0) + corrctPrestigeBonus;
+  const prestige=Math.round(fmt.prestigeValue*demandMult(formatId)) + (quality>=4?1:0) + corrctPrestigeBonus;
 
   // Store printed books as a resource
   const bookKey="books_"+formatId;
@@ -2118,7 +2130,8 @@ function sellBooks(formatId, qty){
   const inv=[...G.printedBooks[formatId]];
   inv.sort((a,b)=>b-a);
   const selling=inv.slice(0,Math.min(qty,inv.length));
-  const earned=Math.round(selling.reduce((s,q)=>s+Math.round(fmt.baseValue*(0.7+q*0.1)*mult),0));
+  const earned=sellSeries(formatId, selling.map(q=>fmt.baseValue*(0.7+q*0.1)*mult));
+  addSold(formatId, selling.length);
   G.printedBooks[formatId]=inv.slice(selling.length);
   G.gold+=earned;
   logPush(`__ECO__💰 ${L==="en"?"Sold":"Prodáno"} ${selling.length}× ${fmt.symbol} → +${earned}g${isLeipzig?" 🏪":""}`);
@@ -2291,7 +2304,13 @@ function illuminateWork(pigmentId){
       [L==="en"?"Print a Folio or Quarto first, then illuminate it.":"Nejprve vytiskni Folio nebo Kvart."]);
     return;
   }
+  if(illumFree()<1){
+    showToast(L==="en"?"The illuminator is busy":"Iluminátor je vytížený",
+      [L==="en"?"No more works this month.":"Tento měsíc už víc děl nestihne."]);
+    return;
+  }
   // Consume
+  G.illumUsed=(G.illumUsed||0)+1;
   G.res.prepared_vellum-=1;
   G.gold-=pigment.cost;
   // Take best quality book
@@ -2304,7 +2323,7 @@ function illuminateWork(pigmentId){
   const finalQ=Math.round(illumQ);
   // Value: base book value × pigment bonus × quality multiplier × illuminator level
   const baseVal=BOOK_FORMATS[sourceKey].baseValue;
-  const illumValue=Math.round(baseVal*pigment.colorBonus*(0.8+finalQ*0.1)*illuminator.lv*0.6);
+  const illumValue=Math.round(baseVal*pigment.colorBonus*(0.8+finalQ*0.1)*illuminator.lv*0.6*ENGINE.illumPay);
   // Store as illuminated work
   if(!G.illuminatedWorks) G.illuminatedWorks=[];
   G.illuminatedWorks.push({
@@ -2327,7 +2346,8 @@ function sellIlluminatedWork(index){
   const hasAgent=G.workers.some(w=>w.prof==="agent"&&w.task==="sell"&&w.traits?.includes("obchodnik"));
   const isLeipzig=LEIPZIG_ROUNDS.includes(G.round);
   const mult=(hasAgent?1.1:1)*(isLeipzig?1.8:1);
-  const earned=Math.round(work.value*mult);
+  const earned=Math.round(work.value*mult*demandMult("illuminated"));
+  addSold("illuminated",1);
   G.gold+=earned;
   G.illuminatedWorks.splice(index,1);
   logPush(`__ECO__💰 ${L==="en"?"Sold illuminated work":"Prodána iluminovaná práce"}: +${earned}g${isLeipzig?" 🏪":""}`);
@@ -2354,6 +2374,9 @@ function maintainPatron(patronId){
   const L=G.lang;
   const patron=PATRONS.find(p=>p.id===patronId);
   if(!patron) return;
+  if(patronId==="bishop" && G.reformationStance==="reform"){
+    showToast(L==="en"?"The bishop refuses":"Biskup odmítl",[L==="en"?"He will not support a reformist press.":"Reformní tiskárnu podporovat nebude."]); return;
+  }
   if(G.reputation<patron.rep_req){
     showToast(L==="en"?"Reputation too low":"Nízká reputace",
       [`${L==="en"?"Need Rep":"Potřeba Rep"} ≥${patron.rep_req}`]); return;
@@ -2485,6 +2508,54 @@ function buyResource(key, qty, cost){
   G.gold -= cost; G.res[key] = (G.res[key]||0)+qty;
   logPush(`__ECO__🛒 ${qty}× ${key} bought (-${cost}g)`);
   render();
+}
+
+// ── WORKSHOP CAPACITY, DEMAND, CONSEQUENCES ──────────────────
+// All balance numbers live here.
+const ENGINE = {
+  pullsPerSheets: 8,        // an order takes one press run per started 8 sheets of paper
+  moraleHigh: 80, moraleLow: 30, moraleDrift: 0.2,   // morale drifts back to 50
+  demandDepth: {plano:6, folio:3, quarto:4, octavo:6, duodecimo:9, illuminated:2,
+    mirror:30, calendar:20, herbarium:12, indulgence:100, songbook:24}, // glut scale: the price falls to a quarter after this many units
+  demandKeep: 0.65,         // share of the glut left after a month
+  fairDepth: 2,             // the Leipzig Fair absorbs twice as much
+  inspectionPerToken: 0.01, inspectionGold: 0.1, inspectionMin: 10, inspectionForgets: 4,
+  loanCeiling: 100,
+  orderPay: 1.3,            // all commission fees, applied once at load
+  illumPay: 0.5,            // illuminated works against the old price
+  loyalReligious: 1.25, reformPopular: 2, reformForbidden: 2,
+};
+// Prestige needed for the final titles: Great Publisher, Master Printer, Established Printer
+const TITLE_LEVELS=[900,500,200];
+ORDER_POOL.forEach(o=>{ o.reward=Math.round(o.reward*ENGINE.orderPay); });
+
+function pressCapacity(){
+  const crew=G.workers.filter(w=>(w.prof==="compositor"||w.prof==="printer")&&w.task!=="idle").length;
+  const mood=G.morale>=ENGINE.moraleHigh?1:G.morale<ENGINE.moraleLow?-1:0;
+  return Math.max(1,(G.pressLevel||1)+1+Math.min(crew,3)+mood);
+}
+function pressFree(){ return Math.max(0,pressCapacity()-(G.pressUsed||0)); }
+function orderPulls(o){ return Math.max(1,Math.ceil((o.req.paper||0)/ENGINE.pullsPerSheets)); }
+function illumFree(){
+  const cap=G.workers.filter(w=>w.prof==="illuminator"&&w.task!=="idle").reduce((s,w)=>s+Math.ceil(w.lv/2),0);
+  return Math.max(0,cap-(G.illumUsed||0));
+}
+function demandMult(key, extra){
+  const depth=(ENGINE.demandDepth[key]||10)*(LEIPZIG_ROUNDS.includes(G.round)?ENGINE.fairDepth:1);
+  return 1/Math.pow(1+(((G.demand||{})[key]||0)+(extra||0))/depth, 2);
+}
+function addSold(key, n){ if(!G.demand) G.demand={}; G.demand[key]=(G.demand[key]||0)+n; }
+// Sum of prices for units sold one after another, each a little cheaper
+function sellSeries(key, prices){ return Math.round(prices.reduce((s,pr,i)=>s+pr*demandMult(key,i),0)); }
+function noPullsToast(){
+  const L=G.lang;
+  showToast(L==="en"?"The press is busy":"Lis je vytížený",
+    [L==="en"?`No press runs left this month (${pressCapacity()}). A better press, a pressman or good morale give more.`
+             :`Tento měsíc už lis víc nestihne (${pressCapacity()}). Víc běhů dá lepší lis, tiskař nebo dobrá nálada.`]);
+}
+function demandLabel(key){
+  const m=demandMult(key), L=G.lang;
+  return `${L==="en"?"demand":"poptávka"} ${Math.round(m*100)}%`;
 }
 
 // ── MARKET PRICE ENGINE ──────────────────────────────────────
@@ -2645,6 +2716,7 @@ function advanceRound(){
   let gold=p.gold, mor=p.morale, debt=p.debt;
   const log=p.log; // same array as logPush() writes to, so nothing logged this round is lost
   const _oldLen=log.length;
+  let _inspection=null;
   const evts=[];
 
   // Music mood on round change
@@ -2701,12 +2773,30 @@ function advanceRound(){
       G.reputation = clamp(G.reputation-1, 0, 10);
       // Return depositum but deduct penalty (30% of advance, i.e. 9% of total)
       const penalty = Math.round((o.depositum||0) * 0.3);
-      gold -= penalty;
-      log.push(`__EVT__📜 ⚠️ ${L==="en"?"Order expired":"Zakázka vypršela"}: ${L==="en"?o.en:o.cs} · -${penalty}g ${L==="en"?"penalty":"penále"} · -1 ${L==="en"?"Rep":"Rep"}`);
+      gold -= (o.depositum||0) + penalty;
+      log.push(`__EVT__📜 ⚠️ ${L==="en"?"Order expired":"Zakázka vypršela"}: ${L==="en"?o.en:o.cs} · -${(o.depositum||0)+penalty}g ${L==="en"?"(advance returned + penalty)":"(vrácená záloha + penále)"} · -1 ${L==="en"?"Rep":"Rep"}`);
+    }
+  }
+
+  // 4b. New month for the press, demand recovers
+  G.pressUsed=0; G.illumUsed=0;
+  Object.keys(G.demand||{}).forEach(k=>{ G.demand[k]=G.demand[k]*ENGINE.demandKeep; if(G.demand[k]<0.05) delete G.demand[k]; });
+
+  // 4c. Censor tokens draw an inspection
+  if((p.censorTokens||0)>0){
+    const stanceMult=G.reformationStance==="reform"?1.5:G.reformationStance==="loyal"?0.5:1;
+    if(Math.random()<p.censorTokens*ENGINE.inspectionPerToken*stanceMult){
+      const fine=Math.max(ENGINE.inspectionMin,Math.round(gold*ENGINE.inspectionGold));
+      const seized=Object.values(G.printedBooks||{}).reduce((s,b)=>s+b.length,0);
+      gold-=Math.min(fine,Math.max(0,gold)); G.printedBooks={};
+      G.reputation=clamp(G.reputation-2,0,10); G.censorTokens=Math.max(0,p.censorTokens-ENGINE.inspectionForgets);
+      log.push(`__EVT__🚨 ${L==="en"?`The bishop's men searched the workshop for forbidden books: -${fine}g, ${seized} books seized, Rep -2`:`Biskupovi muži hledali v dílně zakázané knihy: -${fine}g, zabaveno ${seized} knih, Reputace -2`}`);
+      _inspection=[L==="en"?"Forbidden books found":"Našli zakázané knihy",`-${fine}g · ${seized} ${L==="en"?"books seized":"knih zabaveno"} · -2 ${L==="en"?"Reputation":"Reputace"}`];
     }
   }
 
   // 5. Beer/morale
+  mor+=Math.round((50-mor)*ENGINE.moraleDrift);
   const BEER=[{m:0,cost:0},{m:5,cost:1},{m:8,cost:2},{m:10,cost:3}];
   const beer=BEER[p.beer]; mor+=beer.m;
   const bCost=beer.cost*Math.ceil(p.workers.length/3); gold-=bCost;
@@ -2821,6 +2911,7 @@ function advanceRound(){
   // Toast
   const toastTitle=`${MONTH_NAMES_EN[round]} · ${isPrep?"Prep":"Press"}`;
   const tL=[];
+  if(_inspection) tL.push("🚨 "+_inspection[0],_inspection[1]);
   tL.push(`💰 ${gold}g (${gold-p.gold>=0?"+":""}${gold-p.gold}g)`);
   if(wages>0) tL.push(`💸 -${wages}g wages`);
   if(G.letterWear>60) tL.push(`⚠️ Type worn ${G.letterWear}%`);
@@ -2882,7 +2973,20 @@ function startInterseason(){
   autoSave(); render();
 }
 
+function startOfYearDues(){
+  const L=G.lang;
+  if((G.activePatrons||[]).length){
+    G.activePatrons=[];
+    logPush(`__EVT__🤝 ${L==="en"?"New year — patrons expect their yearly gift":"Nový rok — mecenáši čekají na roční pozornost"}`);
+  }
+  if((G.debt||0)>0){
+    G.reputation=clamp(G.reputation-1,0,10);
+    logPush(`__EVT__💸 ${L==="en"?"Word of unpaid debts spreads — Rep -1":"Po městě se mluví o nesplacených dluzích — Reputace -1"}`);
+  }
+}
+
 function endInterseason(){
+  startOfYearDues();
   G.phase="playing";
   G.morale=clamp(G.morale+10,0,100);
   logPush(`__EVT__🌿 ${G.lang==="en"?"New year begins — press ready":"Nový rok začíná — lis připraven"}: ${G.year}`);
@@ -3328,6 +3432,7 @@ function makeQuickGood(goodId){
       [`${L==="en"?"Need":"Potřeba"} ${good.req.ink}× ${L==="en"?"ink":"inkoust"}`]);
     return;
   }
+  if(pressFree()<1){ noPullsToast(); return; }
   // Post-reformation indulgence warning
   if(good.toxic && G.reformation){
     if(!confirm(L==="en"?"Indulgences are politically dangerous since the Reformation. Print anyway?":"Odpustky jsou politicky nebezpečné od reformace. Přesto tisknout?")){
@@ -3335,6 +3440,7 @@ function makeQuickGood(goodId){
     }
   }
   // Consume
+  G.pressUsed=(G.pressUsed||0)+1;
   if(good.req.paper) G.res.paper -= good.req.paper;
   if(good.req.ink)   G.res.ink   -= (good.req.ink||0);
   // Add to quickGoods inventory
@@ -3358,7 +3464,8 @@ function sellQuickGood(goodId, qty){
   const leipsellMult=isLeipzig?1.8:1.0;
   const agentMult=hasAgent?1.1:1.0;
   const unitPrice=Math.round(good.basePrice*seasonMult*leipsellMult*agentMult*10)/10;
-  const earned=Math.round(selling*unitPrice);
+  const earned=sellSeries(goodId, Array(selling).fill(unitPrice));
+  addSold(goodId, selling);
   G.quickGoods[goodId]=have-selling;
   G.quickSoldTotal=(G.quickSoldTotal||0)+selling;
   if(isLeipzig) G.leipzigSales=(G.leipzigSales||0)+selling;
@@ -3871,6 +3978,7 @@ function confirmRole(roleId, name, workshop, gender){
   G.foundingYear=G.year;
   G.gender=gender;
   G._roleModalDone=true;
+  startOfYearDues(); // the first New Year goes through this modal instead of the interseason screen
   applyRoleBonus(roleId);
   const r=ROLES[roleId];
   const title=gender==="master"?(L==="en"?"Master ":"Mistr "): gender==="mistress"?(L==="en"?"Mistress ":"Mistrová "):"";
@@ -3914,8 +4022,8 @@ function showStoryModal(instanceId){
             h("div",{style:{fontSize:"10px",color:"#555",fontStyle:"italic"}},
               L==="en"?book.subtitle_en:book.subtitle_cs))),
         // Censor tokens warning
-        book.censorTokens>0 && h("div",{style:{fontSize:"10px",color:"#cc4444",marginTop:"6px"}},
-          `⚠ ${L==="en"?"This print will add":"Tento tisk přidá"} ${book.censorTokens} ${L==="en"?"censor token(s)":"cenzurní token(y)"} · ${L==="en"?"Current":"Aktuálně"}: ${G.censorTokens||0}`)),
+        book.censorTokens>0 && book.side==="heresy" ? h("div",{style:{fontSize:"10px",color:"#cc4444",marginTop:"6px"}},
+          `⚠ ${L==="en"?"This print will add":"Tento tisk přidá"} ${book.censorTokens} ${L==="en"?"censor token(s)":"cenzurní token(y)"} · ${L==="en"?"Current":"Aktuálně"}: ${G.censorTokens||0}`) : null),
 
       // Body — context + dilemma
       h("div",{style:{padding:"16px 20px"}},
@@ -3951,9 +4059,16 @@ function acceptStoryOrder(instanceId){
   if(!order) return;
   const book = STORY_BOOKS[order.storyId];
   const L=G.lang;
+  if((G.activeOrders||[]).length >= 3){
+    persistModal.innerHTML="";
+    persistModal.style.pointerEvents="none";
+    showToast(L==="en"?"Workshop full":"Dílna plná", [L==="en"?"Cannot accept more than 3 simultaneous orders.":"Nelze přijmout více než 3 zakázky najednou."]);
+    return;
+  }
 
   // Add censor tokens
-  G.censorTokens = (G.censorTokens||0) + (book.censorTokens||0);
+  const isHeresy = book.side==="heresy"; // the bishop does not search a workshop for his own commissions
+  if(isHeresy) G.censorTokens = (G.censorTokens||0) + (book.censorTokens||0);
 
   // Journal entry
   if(!G.journal) G.journal=[];
@@ -3969,12 +4084,13 @@ function acceptStoryOrder(instanceId){
   G.storyLog = G.storyLog||[];
   G.storyLog.push({bookId:book.id, decision:"accept", year:G.year, round:G.round});
   logPush(`__EVT__${book.icon} ${L==="en"?"Commission accepted":"Zakázka přijata"}: ${L==="en"?book.en:book.cs}`);
-  if(G.censorTokens>0) logPush(`__EVT__⚠ ${L==="en"?"Censor tokens":"Cenzurní tokeny"}: ${G.censorTokens}`);
+  if(isHeresy && G.censorTokens>0) logPush(`__EVT__⚠ ${L==="en"?"Censor tokens":"Cenzurní tokeny"}: ${G.censorTokens}`);
 
   // Move from availOrders to activeOrders (standard acceptOrder logic)
   G.availOrders = (G.availOrders||[]).filter(o=>o.instanceId!==instanceId);
   const activeOrder = {...order, accepted:true, deadline:G.round+order.duration, progress:0};
   G.activeOrders = [...(G.activeOrders||[]), activeOrder];
+  G.dismissedStory = [...(G.dismissedStory||[]), book.id]; // each book is printed once
 
   persistModal.innerHTML="";
   persistModal.style.pointerEvents="none";
@@ -4436,7 +4552,10 @@ function render(){
         L==="en"?"Type Wear":"Opotřebení liter"),
       h("div",{class:"bar-track"},h("div",{class:"bar-fill",style:{width:p.letterWear+"%",background:wearColor}}))),
     h("div",{style:{fontSize:"9px",color:"var(--red)",fontWeight:"700",letterSpacing:"1px"}},
-      `LVL ${p.pressLevel}`));
+      `LVL ${p.pressLevel}`),
+    h("div",{title:L==="en"?"Press runs left this month":"Zbývající tiskové běhy tento měsíc",
+      style:{fontSize:"11px",fontWeight:"700",color:pressFree()>0?"var(--paper)":"#ff9999"}},
+      `🖨️ ${pressFree()}/${pressCapacity()}`));
   app.append(pressHud);
 
   // ── Tabs ──
@@ -4537,8 +4656,8 @@ function render(){
           done: p.workers.some(w=>w.task==="print"||w.task==="compose"),
           icon:"👤",
           en:"Worker assigned to press",    cs:"Dělník přiřazen k lisu",
-          hint_en:"Go to Produce tab → assign Compositor or Pressman to a task",
-          hint_cs:"Jdi na Produce → přiřaď Sazeče nebo Tiskaře k úkolu",
+          hint_en:"Workers → hire a Compositor, then set his task in Produce. Alternative: start with the Trade Agent — he brings in money from the first month and pays for the Compositor.",
+          hint_cs:"Parta → najmi Sazeče a ve Výrobě mu dej úkol. Jiná cesta: začni Obchodním agentem — vydělává od prvního měsíce a na Sazeče ti přispěje.",
         },
         {
           done: p.activeOrders.length>0,
@@ -5101,6 +5220,7 @@ function render(){
         if(o.req.ink)    info.push(`⬛×${o.req.ink}`);
         if(o.req.vellum) info.push(`📜×${o.req.vellum}`);
         if(o.req.letters)info.push("🔠");
+        info.push(`🖨️×${orderPulls(o)}`);
         if(o.workers)    info.push(...o.workers.map(wp=>`${wp==="compositor"?"🔠":wp==="corrector"?"🔍":wp==="engraver"?"✂️":"👤"}`));
         oCard.append(h("div",{style:{fontSize:"10px",color:"#666",marginBottom:"3px"}},info.join(" ")));
         // Flavor tip
@@ -5146,7 +5266,7 @@ function render(){
               h("button",{class:"btn"+(canDo?" btn-p":" btn-danger"),
                 style:{opacity:canDo?1:.5,fontSize:"10px",padding:"3px 8px"},
                 onClick:()=>{if(canDo)fulfillOrder(o.instanceId);}},
-                canDo?(L==="en"?"PRINT →":"TISKNOUT →"):(L==="en"?"Missing materials":"Chybí materiál")))));
+                canDo?(L==="en"?"PRINT →":"TISKNOUT →"):pressFree()<orderPulls(o)?(L==="en"?"Press busy":"Lis vytížen"):(L==="en"?"Missing materials":"Chybí materiál")))));
         // Requirements with status
         const reqRow=h("div",{style:{display:"flex",gap:"4px",flexWrap:"wrap",marginBottom:"4px"}});
         if(o.req.paper){
@@ -5176,6 +5296,13 @@ function render(){
             background:ok?"rgba(42,90,42,.15)":"rgba(139,0,0,.15)",
             border:`1px solid ${ok?"rgba(42,90,42,.3)":"rgba(139,0,0,.3)"}`,
             color:ok?"#88cc88":"#ff9999"}},`🔠 ${G.letters} sets`));
+        }
+        {
+          const ok=pressFree()>=orderPulls(o);
+          reqRow.append(h("span",{style:{fontSize:"10px",padding:"1px 5px",
+            background:ok?"rgba(42,90,42,.15)":"rgba(139,0,0,.15)",
+            border:`1px solid ${ok?"rgba(42,90,42,.3)":"rgba(139,0,0,.3)"}`,
+            color:ok?"#88cc88":"#ff9999"}},`🖨️ ${pressFree()}/${orderPulls(o)}`));
         }
         if(o.workers) o.workers.forEach(wp=>{
           const hasW=G.workers.some(w=>w.prof===wp&&w.task!=="idle");
@@ -5298,7 +5425,7 @@ function render(){
     const canPrint=
       G.res.paper>=selFmt.paperCost &&
       G.res.ink>=selFmt.inkCost &&
-      G.letters>=2 &&
+      G.letters>=2 && pressFree()>=1 &&
       (!selFmt.requiresItalic||(G.italic_type||0)>=2);
     const impRisk=compLv<selFmt.compositorMinLevel?selFmt.impositionRisk:0;
     const fmtDetail=h("div",{style:{
@@ -5342,7 +5469,7 @@ function render(){
         onClick:()=>{if(canPrint)printRun(p.currentFormat);}},
         canPrint
           ?(L==="en"?`PRINT ${selFmt.symbol} →`:`TISKNOUT ${selFmt.symbol} →`)
-          :(L==="en"?"Insufficient materials":"Nedostatek materiálu")));
+          :pressFree()<1?(L==="en"?"The press is busy until next month":"Lis je do konce měsíce vytížený"):(L==="en"?"Insufficient materials":"Nedostatek materiálu")));
     fmtSec.append(fmtDetail);
 
     // Italic type purchase (if not yet have enough)
@@ -5385,7 +5512,7 @@ function render(){
               h("div",{class:"sell-item-name"},`${fmt.symbol} ${L==="en"?fmt.en:fmt.cs}`),
               h("div",{class:"sell-item-qty"},`${books.length}× · avg ${"★".repeat(avgQ)}`))),
           h("div",{style:{display:"flex",gap:"4px",alignItems:"center"}},
-            h("span",{class:"sell-item-price"},`~${fmt.baseValue}g${LEIPZIG_ROUNDS.includes(p.round)?" 🏪":""}/ea`),
+            h("span",{class:"sell-item-price"},`~${Math.round(fmt.baseValue*demandMult(fid))}g${LEIPZIG_ROUNDS.includes(p.round)?" 🏪":""} · ${demandLabel(fid)}`),
             h("button",{class:"btn btn-s",onClick:()=>sellBooks(fid,1)},"1×"),
             h("button",{class:"btn btn-s btn-p",onClick:()=>sellBooks(fid,999)},
               L==="en"?"All":"Vše")));
@@ -5427,7 +5554,7 @@ function render(){
             L==="en"?"Prepare":"Připravit")));
 
       // Pigment selector + illuminate
-      const canIllum=(G.res.prepared_vellum||0)>=1&&
+      const canIllum=illumFree()>=1&&(G.res.prepared_vellum||0)>=1&&
         ((G.printedBooks?.folio||[]).length>0||(G.printedBooks?.quarto||[]).length>0);
       illumSec.append(h("div",{style:{fontSize:"9px",color:"var(--red)",
         textTransform:"uppercase",letterSpacing:"1px",fontWeight:"700",marginBottom:"5px"}},
@@ -5504,7 +5631,7 @@ function render(){
                 `${patron.icon} ${L==="en"?patron.name_en:patron.name_cs}`),
               h("div",{style:{fontSize:"9px",color:isActive?"var(--gold)":"#555",marginTop:"2px"}},
                 isActive
-                  ?`✓ ${L==="en"?"Active — ":""} +${Math.round((patron.bonus-1)*100)}% ${L==="en"?"on":"na"} ${patron.pref.join(", ")}`
+                  ?`✓ ${L==="en"?"Active — ":""} +${Math.round((patron.bonus-1)*100)}% ${L==="en"?"on":"na"} ${patron.pref.join(", ")} · ${L==="en"?"until New Year":"do Nového roku"}`
                   :`${patron.pref.join(", ")} · +${Math.round((patron.bonus-1)*100)}% ${L==="en"?"bonus":"bonus"}`),
               h("div",{style:{fontSize:"9px",color:"#666",fontStyle:"italic",marginTop:"2px",lineHeight:"1.4"}},
                 L==="en"?patron.gift_en:patron.gift_cs)),
@@ -5648,7 +5775,7 @@ function render(){
       Object.values(QUICK_PRODUCE).forEach(good=>{
         const isSeason=good.season && good.season.includes(p.round);
         const isToxic=good.toxic && p.reformation;
-        const canMake=(good.req.paper||0)<=(G.res.paper||0) && (good.req.ink||0)<=(G.res.ink||0);
+        const canMake=(good.req.paper||0)<=(G.res.paper||0) && (good.req.ink||0)<=(G.res.ink||0) && pressFree()>=1;
         const inStock=(G.quickGoods||{})[good.id]||0;
         // Current sell price
         const isLeipzig=LEIPZIG_ROUNDS.includes(p.round);
@@ -5661,7 +5788,7 @@ function render(){
         const paperCost=(good.req.paper||0)*(G.marketPrices?.paper||3);
         const inkCost=(good.req.ink||0)*(G.marketPrices?.ink||3);
         const totalCost=Math.round(paperCost+inkCost);
-        const totalRevenue=Math.round(good.output*unitPrice);
+        const totalRevenue=sellSeries(good.id, Array(good.output).fill(unitPrice));
         const profit=totalRevenue-totalCost;
 
         const card=h("div",{style:{
@@ -5687,7 +5814,7 @@ function render(){
           // Profit badge
           h("div",{style:{textAlign:"right",flexShrink:0,marginLeft:"8px"}},
             h("div",{style:{fontSize:"14px",fontWeight:"700",color:profit>0?"#88cc88":"#ff9999"}},
-              `+${profit}g`),
+              `${profit>0?"+":""}${profit}g`),
             h("div",{style:{fontSize:"9px",color:"#555"}},L==="en"?"profit":"zisk"))));
 
         // Recipe + output row
@@ -5697,7 +5824,7 @@ function render(){
         card.append(h("div",{style:{display:"flex",gap:"10px",fontSize:"10px",color:"#888",marginBottom:"6px",flexWrap:"wrap"}},
           h("span",null,reqParts.join(" ")+" → "),
           h("span",{style:{color:"var(--paper)",fontWeight:"700"}},`${good.output}× ${good.icon}`),
-          h("span",{style:{color:"#555"}},`· ${unitPrice}g/${L==="en"?"unit":"ks"}`),
+          h("span",{style:{color:"#555"}},`· ${unitPrice}g/${L==="en"?"unit":"ks"} · ${demandLabel(good.id)}`),
           h("span",{style:{color:"#555"}},`· total ~${totalRevenue}g`)));
 
         // Action row
@@ -5711,7 +5838,7 @@ function render(){
             `${L==="en"?"In stock":"Na skladě"}: ${inStock}×`):"",
           inStock>0?h("button",{class:"btn btn-s btn-ok",
             onClick:()=>sellQuickGood(good.id,inStock)},
-            `${L==="en"?"Sell all":"Prodat vše"} → +${Math.round(inStock*unitPrice)}g`):"",
+            `${L==="en"?"Sell all":"Prodat vše"} → +${sellSeries(good.id, Array(inStock).fill(unitPrice))}g`):"",
           inStock>0?h("button",{class:"btn btn-s",
             onClick:()=>sellQuickGood(good.id,1)},
             "1×"):""));
@@ -5941,9 +6068,9 @@ function render(){
               h("span",{style:{fontSize:"14px"}},fmt.icon),
               h("div",null,
                 h("div",{class:"sell-item-name"},`${fmt.symbol} ${L==="en"?fmt.en:fmt.cs}`),
-                h("div",{class:"sell-item-qty"},`${books.length}× · ${"★".repeat(avgQ)} · ${bookPrice}g/ea`))),
+                h("div",{class:"sell-item-qty"},`${books.length}× · ${"★".repeat(avgQ)} · ${demandLabel(fid)}`))),
             h("div",{style:{display:"flex",gap:"4px",alignItems:"center"}},
-              h("span",{class:"sell-item-price"},`${books.length*bookPrice}g`),
+              h("span",{class:"sell-item-price"},`~${sellSeries(fid, books.map(()=>bookPrice))}g`),
               h("button",{class:"btn btn-s",onClick:()=>sellBooks(fid,1)},"1×"),
               h("button",{class:"btn btn-s btn-p",onClick:()=>sellBooks(fid,999)},
                 L==="en"?"All":"Vše")));
@@ -5956,7 +6083,7 @@ function render(){
           anythingToSell=true;
           const pg=ILLUMINATION_PIGMENTS[work.pigment];
           const fmt=BOOK_FORMATS[work.baseFormat];
-          const salePrice=Math.round(work.value*leipsellMult*sellMult);
+          const salePrice=Math.round(work.value*leipsellMult*sellMult*demandMult("illuminated"));
           const row=h("div",{class:"sell-item-row",style:{
             borderLeft:"2px solid rgba(201,149,43,.5)",
             background:"rgba(201,149,43,.03)"
@@ -6005,7 +6132,7 @@ function render(){
               h("div",{class:"sell-item-name"},L==="en"?good.en:good.cs),
               h("div",{class:"sell-item-qty"},`${qty}× · ${unitPrice2}g/${L==="en"?"unit":"ks"}${isSeason2?" 🌸":""}`))),
           h("div",{style:{display:"flex",gap:"4px",alignItems:"center"}},
-            h("span",{class:"sell-item-price"},`~${Math.round(qty*unitPrice2)}g`),
+            h("span",{class:"sell-item-price"},`~${sellSeries(goodId, Array(qty).fill(unitPrice2))}g`),
             h("button",{class:"btn btn-s",onClick:()=>sellQuickGood(goodId,1)},"1×"),
             h("button",{class:"btn btn-s btn-p",onClick:()=>sellQuickGood(goodId,qty)},
               L==="en"?"All":"Vše")));
@@ -6437,7 +6564,13 @@ function render(){
       loanBtns.append(h("button",{
         class:"btn btn-s",
         title:L==="en"?`Receive ${net}g, owe ${total}g`:`Dostaneš ${net}g, dluh +${total}g`,
+        style:{opacity:(p.debt||0)+total>ENGINE.loanCeiling?.4:1},
         onClick:()=>{
+          if((G.debt||0)+total>ENGINE.loanCeiling){
+            showToast(L==="en"?"No more credit":"Další úvěr nedostaneš",
+              [L==="en"?`Nobody lends beyond ${ENGINE.loanCeiling}g of debt.`:`Nad ${ENGINE.loanCeiling}g dluhu ti nikdo nepůjčí.`]);
+            return;
+          }
           G.gold+=net; G.debt=(G.debt||0)+total;
           logPush(`__ECO__🏦 ${L==="en"?`Loan: +${net}g (debt +${total}g)`:`Půjčka: +${net}g (dluh +${total}g)`}`);
           render();
@@ -6713,6 +6846,10 @@ function render(){
           L==="en"
             ?"Gather materials in Prep (rounds 1-3). Accept and fulfill print orders in Press (rounds 4-8). Workers produce resources each round. Keep letters in good condition — worn type ruins print quality. Higher reputation unlocks better orders."
             :"V přípravě (kola 1-3) shromaždi materiál. V tisku (kola 4-8) přijímej a plň zakázky. Dělníci každé kolo produkují suroviny. Udržuj litery v dobrém stavu. Vyšší reputace odemyká lepší zakázky."),
+        h("div",{style:{fontSize:"11px",lineHeight:"1.8",marginBottom:"12px",color:"#bbb"}},
+          L==="en"
+            ?"🖨️ The press manages only a few runs a month (see the counter next to the press level). A better press, compositors, pressmen and good morale add more. Every copy sold makes the next one cheaper; demand recovers over the months. Patrons expect a gift every year. Forbidden books bring inspections."
+            :"🖨️ Lis zvládne za měsíc jen několik běhů (počítadlo je vedle úrovně lisu). Víc přidá lepší lis, sazeči, tiskaři a dobrá nálada. Každý prodaný kus zlevní ten další; poptávka se měsíc po měsíci vrací. Mecenáši čekají pozornost každý rok. Zakázané knihy přivolají prohlídku."),
         h("div",{style:{fontSize:"10px",color:"var(--red)",marginBottom:"4px"}},"📄 Paper: 4 rags → 1 sheet"),
         h("div",{style:{fontSize:"10px",color:"var(--red)",marginBottom:"4px"}},"🔠 Letters: 2 type metal → +2 sets (reduces wear)"),
         h("div",{style:{fontSize:"10px",color:"var(--red)",marginBottom:"12px"}},"⬛ Ink: 1 rag → 2 ink"),
@@ -6869,7 +7006,6 @@ window.addEventListener('jouzaAudio:drumHit',e=>{
   el.style.transform=e.detail.isAccent?'scale(1.4)':'scale(1.15)';
   setTimeout(()=>{el.style.opacity='0.2';el.style.transform='scale(1)';},150);
 });
-render(); // First render — AUDIO now exists
 
 // ── SAVE / LOAD ───────────────────────────────────────────
 function saveGame(){
@@ -7063,7 +7199,7 @@ const CAREER_LEVELS=[
   {id:"nakladatel", layer:4, icon:"👑", en:"Publisher",         cs:"Velkonakladatel",
    desc_en:"You no longer touch the press. Capital and judgement are your tools now. The city's ideas flow through your decisions.",
    desc_cs:"Lisu se již nedotýkáš. Kapital a úsudek jsou teď tvoje nástroje. Myšlenky města protékají tvými rozhodnutími.",
-   unlock:()=>(G.prestige||0)>=200&&(G.activePatrons?.length||0)>=2},
+   unlock:()=>(G.prestige||0)>=TITLE_LEVELS[0]&&(G.activePatrons?.length||0)>=2},
 ];
 
 const CAREER_LAYER_LABELS={
@@ -7572,9 +7708,9 @@ function renderVerdictScreen(app){
 
   // Career title
   let title_en,title_cs;
-  if((p.prestige||0)>=200&&(p.activePatrons?.length||0)>=2){title_en="The Great Publisher";title_cs="Velkonakladatel";}
-  else if((p.prestige||0)>=150&&(p.pressLevel||1)>=3){title_en="Master Printer of Olomouc";title_cs="Mistr tiskař Olomouce";}
-  else if((p.prestige||0)>=80){title_en="Established Printer";title_cs="Zavedený tiskař";}
+  if((p.prestige||0)>=TITLE_LEVELS[0]&&(p.activePatrons?.length||0)>=2){title_en="The Great Publisher";title_cs="Velkonakladatel";}
+  else if((p.prestige||0)>=TITLE_LEVELS[1]&&(p.pressLevel||1)>=3){title_en="Master Printer of Olomouc";title_cs="Mistr tiskař Olomouce";}
+  else if((p.prestige||0)>=TITLE_LEVELS[2]){title_en="Established Printer";title_cs="Zavedený tiskař";}
   else if((p.completedOrders||0)>=10){title_en="Journeyman of the Press";title_cs="Tovaryš lisu";}
   else{title_en="Apprentice Printer";title_cs="Učeň tiskaře";}
 
@@ -7599,7 +7735,7 @@ function renderVerdictScreen(app){
     verdict_en="The Rebel Press"; verdict_cs="Rebelující lis";
     hist_en=`${name} stood at the fault line of history. They printed what the powerful feared. The bishop's men came — but the words had already spread.`;
     hist_cs=`${name} stál na zlomové linii dějin. Tiskl to, čeho se mocní báli. Biskupovi muži přišli — ale slova se již rozšířila.`;
-  } else if((p.prestige||0)>=200){
+  } else if((p.prestige||0)>=TITLE_LEVELS[0]){
     verdict_en="The Legacy Builder"; verdict_cs="Budovatel odkazu";
     hist_en=`Through ten years of careful work, ${name} built one of Moravia's most respected presses. Their name appears in the colophons of ${p.completedOrders||0} works — a testament to craft over ambition.`;
     hist_cs=`Deseti lety pečlivé práce vybudoval ${name} jednu z nejváženějších tiskáren Moravy. Jejich jméno se objevuje v kolofonu ${p.completedOrders||0} děl.`;
@@ -8016,6 +8152,8 @@ function renderAboutModal(app){
         L==="en"?"Close":"Zavřít")));
   app.append(modal);
 }
+
+render(); // First render — must stay last, saved tabs need the data defined above
 
 </script>
 </body>
